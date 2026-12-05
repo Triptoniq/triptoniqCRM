@@ -1,0 +1,356 @@
+/* Exact replica of design/login.html (v2 palette used verbatim — differs
+   deliberately from the v3 tokens; see docs/briefs/design-system.md §5.6). */
+:root {
+  --v2-navy-dark: #111e36;
+  --v2-navy: #1b2a4a;
+  --v2-gold: #b8963e;
+  --v2-gold-light: #cfa94e;
+  --v2-gold-muted: #a07c2e;
+  --v2-cream: #f8f5f0;
+  --v2-border: #e5e0d8;
+  --v2-text-mid: #4a5568;
+  --v2-text-light: #5e6b82;
+  --v2-error: #c0392b;
+  --v2-error-bg: #fef2f2;
+  --v2-error-border: #fecaca;
+  --v2-shadow-hover: 0 8px 24px rgba(27, 43, 75, 0.16);
+  --v2-shadow-gold: 0 4px 16px rgba(184, 150, 62, 0.25);
+}
+.v2-login-body {
+  display: flex;
+  height: 100vh;
+  overflow: auto;
+  font-size: 14px;
+  background: var(--v2-cream);
+}
+
+/* ---- left panel ---- */
+.left-panel {
+  position: relative;
+  display: none;
+  width: 45%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--v2-navy-dark);
+}
+@media (min-width: 1024px) {
+  .left-panel {
+    display: flex;
+  }
+}
+.left-inner {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  padding: 0 48px;
+  text-align: center;
+}
+.left-inner .logo-img {
+  width: 300px;
+  height: auto;
+  display: block;
+}
+.left-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tagline-sub {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: var(--v2-text-light);
+}
+
+/* ---- airplane animation ---- */
+.plane-wrap {
+  pointer-events: none;
+  position: absolute;
+  left: 40px;
+  right: 40px;
+  bottom: 64px;
+  z-index: 20;
+}
+.plane-wrap svg {
+  width: 100%;
+  display: block;
+}
+.flight-route {
+  stroke: #ab8a5c;
+  stroke-opacity: 0.5;
+  stroke-width: 2;
+  stroke-dasharray: 10 10;
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.plane {
+  fill: var(--v2-gold);
+  font-size: 30px;
+  text-anchor: middle;
+  dominant-baseline: central;
+  offset-path: path(
+    "M 0 140 C 150 140, 250 60, 420 80 C 590 100, 600 150, 750 140 C 880 130, 950 80, 1000 70"
+  );
+  offset-rotate: auto;
+  animation: fly 14s linear infinite;
+}
+@keyframes fly {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+/* ---- right panel ---- */
+.right-panel {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  background: var(--v2-cream);
+  padding: 48px 24px;
+}
+.form-col {
+  width: 100%;
+  max-width: 448px;
+}
+.mobile-logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 32px;
+}
+.mobile-logo img {
+  width: 160px;
+  height: auto;
+}
+@media (min-width: 1024px) {
+  .mobile-logo {
+    display: none;
+  }
+}
+
+/* ---- card ---- */
+.v2-login-card {
+  width: 100%;
+  border-radius: 16px;
+  background: #fff;
+  padding: 32px;
+  box-shadow: var(--v2-shadow-hover);
+  transition: transform 0.2s;
+}
+.v2-login-card h2 {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--v2-navy);
+}
+.v2-login-card .sub {
+  margin-top: 4px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--v2-text-light);
+}
+
+/* error banner */
+.form-error {
+  margin-top: 16px;
+  border: 1px solid var(--v2-error-border);
+  background: var(--v2-error-bg);
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--v2-error);
+}
+
+/* shake */
+@keyframes tt-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-6px);
+  }
+  80% {
+    transform: translateX(6px);
+  }
+}
+.animate-shake {
+  animation: tt-shake 0.5s ease-in-out;
+}
+
+/* form */
+.v2-login-card form {
+  margin-top: 24px;
+}
+.v2-field {
+  margin-bottom: 16px;
+}
+.v2-field label {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--v2-text-mid);
+  margin-bottom: 6px;
+}
+.v2-input {
+  display: flex;
+  height: 40px;
+  width: 100%;
+  border-radius: 8px;
+  border: 1.5px solid var(--v2-border);
+  background: #fff;
+  padding: 10px 14px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--v2-navy);
+  transition: all 0.2s;
+}
+.v2-input::placeholder {
+  color: var(--v2-text-light);
+}
+.v2-input:focus {
+  border-color: var(--v2-gold);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(184, 150, 62, 0.12);
+}
+.pw-wrap {
+  position: relative;
+}
+.pw-wrap .v2-input {
+  padding-right: 40px;
+}
+.pw-toggle {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--v2-text-light);
+  display: flex;
+  align-items: center;
+}
+.pw-toggle:hover {
+  color: var(--v2-navy);
+}
+.pw-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+.forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+.forgot-row a {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--v2-gold);
+  text-decoration: none;
+}
+.forgot-row a:hover {
+  text-decoration: underline;
+}
+.btn-primary {
+  display: inline-flex;
+  width: 100%;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  border: none;
+  border-radius: 8px;
+  background: var(--v2-gold);
+  color: #fff;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-primary:hover {
+  background: var(--v2-gold-light);
+  box-shadow: var(--v2-shadow-gold);
+}
+.btn-primary:active {
+  background: var(--v2-gold-muted);
+}
+.btn-primary:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--v2-cream),
+    0 0 0 4px var(--v2-gold);
+}
+.btn-primary:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+/* ── Added for forgot / set-password / setup gate (same v2 palette) ── */
+.form-ok {
+  margin-top: 16px;
+  border: 1px solid #b7dfc4;
+  background: #eef8f1;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: #1f6b3a;
+}
+.auth-note {
+  margin-top: 16px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--v2-text-light);
+}
+.auth-note ol {
+  margin: 8px 0 0 18px;
+  list-style: decimal;
+}
+.auth-note li + li {
+  margin-top: 6px;
+}
+.auth-note code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  background: #f4efe2;
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--v2-navy);
+  word-break: break-all;
+}
+.back-row {
+  margin-top: 16px;
+  text-align: center;
+}
+.back-row a {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  color: var(--v2-gold);
+  text-decoration: none;
+}
+.back-row a:hover {
+  text-decoration: underline;
+}

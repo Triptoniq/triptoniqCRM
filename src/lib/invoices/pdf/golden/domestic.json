@@ -1,0 +1,97 @@
+{
+  "invoiceNo": "T/26-27/0142",
+  "meta": [
+    {
+      "label": "Invoice number",
+      "value": "T/26-27/0142"
+    },
+    {
+      "label": "Invoice date",
+      "value": "02 Jul 2026"
+    },
+    {
+      "label": "Place of supply",
+      "value": "Maharashtra (27)"
+    },
+    {
+      "label": "Reverse charge",
+      "value": "No"
+    }
+  ],
+  "supplier": [
+    "TRIPTONIQ PRIVATE LIMITED",
+    "13/29 Block E, Innov8 Harsha Bhawan, Connaught Place, New Delhi 110001",
+    "State: Delhi, Code 07",
+    "GSTIN: 07AAMCT3204C1ZP"
+  ],
+  "recipient": [
+    "Sneha Kulkarni",
+    "Flat 7, Baner, Pune 411045",
+    "State: Maharashtra, Code 27",
+    "GSTIN: Not registered",
+    "Booking ref: TTB-25000051"
+  ],
+  "taxHeads": [
+    "TAXABLE ₹",
+    "RATE",
+    "IGST ₹"
+  ],
+  "lines": [
+    {
+      "n": "1",
+      "description": "Andaman tour package — 5N/6D FIT (2 pax)",
+      "sac": "998552",
+      "cells": [
+        "1,20,000",
+        "5%",
+        "6,000"
+      ]
+    }
+  ],
+  "totals": [
+    {
+      "label": "Taxable value",
+      "value": "₹1,20,000"
+    },
+    {
+      "label": "IGST @ 5%",
+      "value": "₹6,000"
+    },
+    {
+      "label": "TCS",
+      "value": "Nil",
+      "muted": true
+    }
+  ],
+  "grandTotal": "₹1,26,000",
+  "hsn": {
+    "heads": [
+      "HSN/SAC",
+      "RATE",
+      "TAXABLE ₹",
+      "IGST ₹",
+      "TOTAL TAX ₹"
+    ],
+    "rows": [
+      [
+        "998552",
+        "5%",
+        "1,20,000",
+        "6,000",
+        "6,000"
+      ],
+      [
+        "Total",
+        "",
+        "1,20,000",
+        "6,000",
+        "6,000"
+      ]
+    ]
+  },
+  "words": "Rupees One Lakh Twenty-Six Thousand Only",
+  "notes": [
+    "Inter-state supply (place of supply 27, supplier state 07): IGST.",
+    "Computer-generated invoice; number assigned from a gapless FY sequence. E. & O. E."
+  ]
+}

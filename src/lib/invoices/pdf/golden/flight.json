@@ -1,0 +1,136 @@
+{
+  "invoiceNo": "T/26-27/0144",
+  "meta": [
+    {
+      "label": "Invoice number",
+      "value": "T/26-27/0144"
+    },
+    {
+      "label": "Invoice date",
+      "value": "10 Jul 2026"
+    },
+    {
+      "label": "Place of supply",
+      "value": "Delhi (07)"
+    },
+    {
+      "label": "Reverse charge",
+      "value": "No"
+    }
+  ],
+  "supplier": [
+    "TRIPTONIQ PRIVATE LIMITED",
+    "13/29 Block E, Innov8 Harsha Bhawan, Connaught Place, New Delhi 110001",
+    "State: Delhi, Code 07",
+    "GSTIN: 07AAMCT3204C1ZP"
+  ],
+  "recipient": [
+    "Deepa Menon",
+    "B-12 Palm Residency, New Delhi 110092",
+    "State: Delhi, Code 07",
+    "GSTIN: Not registered",
+    "Booking ref: TTB-25000053"
+  ],
+  "taxHeads": [
+    "TAXABLE ₹",
+    "RATE",
+    "CGST ₹",
+    "SGST ₹"
+  ],
+  "lines": [
+    {
+      "n": "1",
+      "description": "Air fare — Bengaluru – Delhi",
+      "sac": "998552",
+      "cells": [
+        "18,500",
+        "5%",
+        "462.50",
+        "462.50"
+      ]
+    },
+    {
+      "n": "2",
+      "description": "Booking charges",
+      "sac": "998552",
+      "cells": [
+        "500",
+        "0%",
+        "0",
+        "0"
+      ]
+    },
+    {
+      "n": "3",
+      "description": "Service fee — air ticketing",
+      "sac": "998552",
+      "cells": [
+        "1,500",
+        "0%",
+        "0",
+        "0"
+      ]
+    }
+  ],
+  "totals": [
+    {
+      "label": "Taxable value",
+      "value": "₹20,500"
+    },
+    {
+      "label": "CGST @ 2.5%",
+      "value": "₹462.50"
+    },
+    {
+      "label": "SGST @ 2.5%",
+      "value": "₹462.50"
+    },
+    {
+      "label": "TCS",
+      "value": "Nil",
+      "muted": true
+    }
+  ],
+  "grandTotal": "₹21,425",
+  "hsn": {
+    "heads": [
+      "HSN/SAC",
+      "RATE",
+      "TAXABLE ₹",
+      "CGST ₹",
+      "SGST ₹",
+      "TOTAL TAX ₹"
+    ],
+    "rows": [
+      [
+        "998552",
+        "5%",
+        "18,500",
+        "462.50",
+        "462.50",
+        "925"
+      ],
+      [
+        "998552",
+        "0%",
+        "2,000",
+        "0",
+        "0",
+        "0"
+      ],
+      [
+        "Total",
+        "",
+        "20,500",
+        "462.50",
+        "462.50",
+        "925"
+      ]
+    ]
+  },
+  "words": "Rupees Twenty-One Thousand Four Hundred Twenty-Five Only",
+  "notes": [
+    "Intra-state supply (place of supply 07, supplier state 07): CGST + SGST.",
+    "Computer-generated invoice; number assigned from a gapless FY sequence. E. & O. E."
+  ]
+}

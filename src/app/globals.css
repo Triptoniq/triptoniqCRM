@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+@theme {
+  /* ---- brand colors → bg-tt-navy, text-tt-gold-ink, border-tt-line … ---- */
+  --color-tt-navy: #1B2A4A;
+  --color-tt-navy-deep: #12203A;
+  --color-tt-navy-soft: #E4E9F3;
+  --color-tt-gold: #C9A227;
+  --color-tt-gold-soft: #F3E9CE;
+  --color-tt-gold-ink: #6E5710;
+  --color-tt-cream: #FAF7F0;
+  --color-tt-ink: #22262E;
+  --color-tt-muted: #6B7280;
+  --color-tt-line: #E7E2D6;
+  --color-tt-line-soft: #F1EDE2;
+  --color-tt-card: #FFFFFF;
+
+  /* ---- status colors → bg-tt-green-soft text-tt-green … ---- */
+  --color-tt-green: #157347;
+  --color-tt-green-soft: #E3F4EC;
+  --color-tt-amber: #8F5A06;
+  --color-tt-amber-soft: #FBEEDB;
+  --color-tt-red: #B02E20;
+  --color-tt-red-soft: #F9E4E1;
+  --color-tt-slate: #4B5A6E;
+  --color-tt-slate-soft: #EDF0F4;
+
+  /* ---- sidebar text ---- */
+  --color-tt-side-fg: #C4CDDD;
+  --color-tt-side-fg-dim: #8FA0C0;
+  --color-tt-side-grp: #7285A8;
+
+  /* ---- spacing scale (design/tokens.css) → var(--sp-1) … var(--sp-8) ---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 10px;
+  --sp-4: 14px;
+  --sp-5: 16px;
+  --sp-6: 20px;
+  --sp-7: 24px;
+  --sp-8: 32px;
+
+  /* ---- radii → rounded-tt, rounded-tt-sm, rounded-tt-xs, rounded-tt-pill ---- */
+  --radius-tt: 12px;
+  --radius-tt-sm: 8px;
+  --radius-tt-xs: 5px;
+  --radius-tt-pill: 20px;
+
+  /* ---- shadows → shadow-tt-card, shadow-tt-pop, shadow-tt-modal ---- */
+  --shadow-tt-card: 0 1px 2px rgba(18, 32, 58, 0.05);
+  --shadow-tt-pop: 0 8px 24px rgba(18, 32, 58, 0.16);
+  --shadow-tt-modal: 0 20px 50px rgba(18, 32, 58, 0.25);
+
+  /* ---- fonts → font-ui, font-display, font-serif-display ---- */
+  --font-ui: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-montserrat), var(--font-inter), sans-serif;
+  --font-serif-display: var(--font-fraunces), serif;
+
+  /* ---- type scale → text-tt-xxs … text-tt-kpi ---- */
+  --text-tt-xxs: 10px;
+  --text-tt-xs: 11px;
+  --text-tt-caption: 11.5px;
+  --text-tt-sm: 12px;
+  --text-tt-md: 13px;
+  --text-tt-base: 14px;
+  --text-tt-h3: 15px;
+  --text-tt-h1: 22px;
+  --text-tt-kpi: 24px;
+}
+
+/* base layer — mirrors tokens.css base rules */
+@layer base {
+  body {
+    @apply font-ui bg-tt-cream text-tt-ink text-tt-base;
+    height: 100vh;
+    overflow: hidden; /* the .content pane scrolls, not the body */
+  }
+  h1, h2, h3, .display {
+    @apply font-display;
+  }
+  a {
+    color: var(--color-tt-navy);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-tt-gold);
+    outline-offset: 2px;
+  }
+  input[type="checkbox"], input[type="radio"], input[type="range"] {
+    accent-color: var(--color-tt-gold);
+  }
+}
+
+/* customer-facing routes re-point the display font to Fraunces */
+.customer-facing {
+  --font-display: var(--font-serif-display);
+}
+
+/* tab loader — (app)/loading.tsx */
+.tt-loader {
+  animation: tt-fade-in 0.25s ease-out 0.15s both; /* fast navigations don't flash */
+}
+.tt-sky {
+  mask-image: linear-gradient(to right, transparent, #000 25%, #000 75%, transparent);
+}
+.tt-cloud {
+  animation: tt-drift linear infinite;
+}
+.tt-plane {
+  /* the icon points up-right; +45deg turns it to fly right */
+  animation: tt-bob 1.8s ease-in-out infinite;
+}
+@keyframes tt-fade-in {
+  from { opacity: 0; }
+}
+@keyframes tt-drift {
+  from { transform: translateX(130px); }
+  to { transform: translateX(-30px); }
+}
+@keyframes tt-bob {
+  0%, 100% { transform: translateY(0) rotate(42deg); }
+  50% { transform: translateY(-4px) rotate(48deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-plane { animation: none; transform: rotate(45deg); }
+  .tt-cloud { animation-duration: 12s !important; }
+}

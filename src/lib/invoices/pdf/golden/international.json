@@ -1,0 +1,101 @@
+{
+  "invoiceNo": "T/26-27/0143",
+  "meta": [
+    {
+      "label": "Invoice number",
+      "value": "T/26-27/0143"
+    },
+    {
+      "label": "Invoice date",
+      "value": "05 Jul 2026"
+    },
+    {
+      "label": "Place of supply",
+      "value": "Karnataka (29)"
+    },
+    {
+      "label": "Reverse charge",
+      "value": "No"
+    }
+  ],
+  "supplier": [
+    "TRIPTONIQ PRIVATE LIMITED",
+    "13/29 Block E, Innov8 Harsha Bhawan, Connaught Place, New Delhi 110001",
+    "State: Delhi, Code 07",
+    "GSTIN: 07AAMCT3204C1ZP"
+  ],
+  "recipient": [
+    "Priyanka Shah",
+    "3 MG Rd, Bengaluru 560001",
+    "State: Karnataka, Code 29",
+    "GSTIN: 29AAGCS8842R1ZP",
+    "Booking ref: TTB-25000052"
+  ],
+  "taxHeads": [
+    "TAXABLE ₹",
+    "RATE",
+    "IGST ₹"
+  ],
+  "lines": [
+    {
+      "n": "1",
+      "description": "Dubai overseas tour package — 5N FIT (4 pax)",
+      "sac": "998552",
+      "cells": [
+        "2,40,000",
+        "5%",
+        "12,000"
+      ]
+    }
+  ],
+  "totals": [
+    {
+      "label": "Taxable value",
+      "value": "₹2,40,000"
+    },
+    {
+      "label": "IGST @ 5%",
+      "value": "₹12,000"
+    },
+    {
+      "label": "Sub-total (incl. GST)",
+      "value": "₹2,52,000"
+    },
+    {
+      "label": "TCS @ 2% u/s 206C(1G)",
+      "value": "₹5,040"
+    }
+  ],
+  "grandTotal": "₹2,57,040",
+  "hsn": {
+    "heads": [
+      "HSN/SAC",
+      "RATE",
+      "TAXABLE ₹",
+      "IGST ₹",
+      "TOTAL TAX ₹"
+    ],
+    "rows": [
+      [
+        "998552",
+        "5%",
+        "2,40,000",
+        "12,000",
+        "12,000"
+      ],
+      [
+        "Total",
+        "",
+        "2,40,000",
+        "12,000",
+        "12,000"
+      ]
+    ]
+  },
+  "words": "Rupees Two Lakh Fifty-Seven Thousand Forty Only",
+  "notes": [
+    "Inter-state supply (place of supply 29, supplier state 07): IGST.",
+    "TCS on overseas tour package u/s 206C(1G) at 2% on the invoice value incl. GST. Creditable against the recipient's income-tax liability (Form 26AS).",
+    "Computer-generated invoice; number assigned from a gapless FY sequence. E. & O. E."
+  ]
+}
