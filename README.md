@@ -28,7 +28,7 @@ npm run dev                  # http://localhost:3000
 
 ## Database
 
-Migrations are plain SQL in `supabase/migrations/`, numbered `001`–`026`. Run them **in order** in the Supabase SQL editor. Each one is idempotent.
+Migrations are plain SQL in `supabase/migrations/`, numbered `001` onwards. Run them **in order** in the Supabase SQL editor. Each one is idempotent.
 
 SQL tests live in `supabase/tests/`. Run one in the SQL editor after its migration. It ends with a deliberate `ERROR: TEST RESULTS ...` listing PASS/FAIL, which also rolls everything back, so no data or invoice numbers are used.
 
@@ -49,7 +49,7 @@ Rules are enforced by Postgres RLS and `SECURITY DEFINER` functions; the app gua
 ## Deploying to production
 
 1. **Supabase (new prod project, Pro plan for backups/PITR)**
-   - Run migrations `001`–`026` in order.
+   - Run every migration in `supabase/migrations/` in order.
    - Auth → Providers → Email: turn **off** "Allow new users to sign up".
    - Auth → URL Configuration: Site URL `https://crm.triptoniq.com`; add `https://crm.triptoniq.com/auth/confirm` to Redirect URLs.
 2. **Vercel**

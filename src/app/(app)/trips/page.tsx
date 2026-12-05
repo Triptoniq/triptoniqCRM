@@ -5,7 +5,7 @@ import { getSessionProfile } from "@/lib/auth";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { formatDate, formatLakh } from "../bookings/format";
+import { formatDate, formatLakh, todayIST } from "../bookings/format";
 import { NewTripModal } from "./TripForm";
 import { STATUS_CHIP, type TripStatus } from "./format";
 
@@ -32,7 +32,7 @@ const PAST_LIMIT = 200;
 export default async function TripsPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const { show } = await searchParams;
   const past = show === "past";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIST();
 
   const supabase = await createClient();
   const session = await getSessionProfile();

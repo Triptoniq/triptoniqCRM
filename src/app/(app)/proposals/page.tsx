@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProposalsTable, type ProposalRow } from "./ProposalsTable";
 import { displayStatus, formatLakh, type ProposalStatus } from "./format";
+import { todayIST } from "../bookings/format";
 
 export const metadata: Metadata = { title: "Proposals — Travis" };
 export const dynamic = "force-dynamic";
@@ -89,8 +90,9 @@ export default async function ProposalsPage({
 
   // Header stats: this quarter's count · total quoted · awaiting response
   // (computed over ALL proposals, not just this page)
-  const now = new Date();
-  const qStart = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1);
+  // quarter start in IST (the server runs in UTC)
+  const [y, m] = todayIST().split("-").map(Number);
+  const qStart = new Date(`${y}-${String(Math.floor((m! - 1) / 3) * 3 + 1).padStart(2, "0")}-01T00:00:00+05:30`);
   const stats = (statRows ?? []) as {
     created_at: string;
     total_price: number | null;

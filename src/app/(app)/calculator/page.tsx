@@ -5,6 +5,7 @@ import { CalculatorView } from "./CalculatorView";
 import type { SavedScenario } from "./actions";
 import type { RateCard } from "@/lib/rate-cards";
 import { FLIGHT_TRIAL_ROLES } from "@/lib/flight-search";
+import { todayIST } from "../bookings/format";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function CalculatorPage() {
       .from("vendor_rate_cards")
       .select("id, item, unit, rate, valid_from, valid_to, vendor:vendors!inner(name, deleted_at)")
       .is("vendor.deleted_at", null)
-      .or(`valid_to.is.null,valid_to.gte.${new Date().toISOString().slice(0, 10)}`)
+      .or(`valid_to.is.null,valid_to.gte.${todayIST()}`)
       .order("item")
       .limit(500),
   ]);
