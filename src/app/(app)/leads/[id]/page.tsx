@@ -155,7 +155,17 @@ export default async function LeadDetailPage({
         {e.next_follow_up_on ? formatDate(e.next_follow_up_on) : "—"}
       </span>,
     ],
-    ["Created", formatDate(e.created_at)],
+    [
+      "Created",
+      new Date(e.created_at).toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    ],
     [
       "Customer",
       e.member ? (

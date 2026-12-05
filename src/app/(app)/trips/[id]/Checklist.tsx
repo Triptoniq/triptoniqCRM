@@ -6,14 +6,8 @@ import { keepValues } from "@/lib/forms";
 import { formatDate, todayIST } from "../../bookings/format";
 import { FIELD_INPUT } from "../../vendors/VendorForm";
 import { taskWhatsAppLink } from "../format";
-import {
-  addTask,
-  assignTask,
-  generateChecklist,
-  removeTask,
-  setTaskStatus,
-  type ActionState,
-} from "../actions";
+import { addTask, generateChecklist, removeTask, type ActionState } from "../actions";
+import { SaveBar, useTaskDraft } from "../../tasks/TaskDraft";
 
 export type Task = {
   id: string;
@@ -57,9 +51,10 @@ export function Checklist({
     if (next.ok) formRef.current?.reset();
     return next;
   }, {});
+  const draft = useTaskDraft();
   const today = todayIST();
   const names = Object.fromEntries(staff.map((s) => [s.id, s.name]));
-  const done = tasks.filter((t) => t.status !== "open").length;
+  const done = tasks.filter((t) => draft.view(t).status !== "open").length;
 
   const run = (fn: () => Promise<ActionState & { added?: number }>, ok?: (r: { added?: number }) => string) =>
     startBusy(async () => {
@@ -91,28 +86,32 @@ export function Checklist({
         </p>
       ) : (
         <ul className="mb-3">
-          {tasks.map((t) => {
+          {tasks.map((saved) => {
+            const { status, assignee_id, dirty } = draft.view(saved);
+            const t = { ...saved, status, assignee_id };
             const overdue = t.status === "open" && !!t.due_date && t.due_date < today;
+            const lock = busy || draft.saving;
             return (
-              <li key={t.id} className="flex items-start gap-2.5 border-b border-tt-line-soft py-2 last:border-0">
+              <li key={t.id} className={`flex items-start gap-2.5 border-b border-tt-line-soft py-2 last:border-0 ${dirty ? "bg-tt-line-soft/40" : ""}`}>
                 <input
                   type="checkbox"
                   className="mt-1 h-4 w-4 shrink-0 accent-tt-navy"
                   checked={t.status === "done"}
-                  disabled={!writable || busy || t.status === "skipped"}
-                  onChange={(e) => run(() => setTaskStatus(tripId, t.id, e.target.checked ? "done" : "open"))}
+                  disabled={!writable || lock || t.status === "skipped"}
+                  onChange={(e) => draft.change(saved, { status: e.target.checked ? "done" : "open" })}
                   aria-label={`Mark "${t.title}" ${t.status === "done" ? "not done" : "done"}`}
                 />
                 <div className="min-w-0 flex-1">
                   <div className={`text-tt-md ${t.status !== "open" ? "text-tt-muted line-through" : "font-semibold"}`}>
                     {t.title}
                     {t.status === "skipped" && <span className="ml-1.5 text-tt-caption no-underline">(skipped)</span>}
+                    {dirty && <span className="ml-1.5 inline-block text-tt-caption font-semibold text-tt-muted">· unsaved</span>}
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-tt-caption text-tt-muted">
                     <span className={overdue ? "font-semibold text-tt-red" : ""}>
                       {t.due_date ? `Due ${formatDate(t.due_date)}${overdue ? " · overdue" : ""}` : "No due date"}
                     </span>
-                    {t.status === "done" && t.done_by && <span>Done by {names[t.done_by] ?? "staff"}</span>}
+                    {saved.status === "done" && t.status === "done" && t.done_by && <span>Done by {names[t.done_by] ?? "staff"}</span>}
                     {t.status === "open" && t.whatsapp_text && (
                       <WhatsAppLinks text={t.whatsapp_text} customers={customers} trip={trip} />
                     )}
@@ -120,8 +119,8 @@ export function Checklist({
                       <select
                         className={`${SMALL} !w-auto`}
                         value={t.assignee_id ?? ""}
-                        disabled={busy}
-                        onChange={(e) => run(() => assignTask(tripId, t.id, e.target.value || null))}
+                        disabled={lock}
+                        onChange={(e) => draft.change(saved, { assignee_id: e.target.value || null })}
                         aria-label={`Who does "${t.title}"`}
                       >
                         <option value="">Unassigned</option>
@@ -139,17 +138,17 @@ export function Checklist({
                 {writable && (
                   <div className="flex shrink-0 gap-2 text-tt-caption font-semibold">
                     {t.status === "open" && (
-                      <button type="button" disabled={busy} onClick={() => run(() => setTaskStatus(tripId, t.id, "skipped"))} className="cursor-pointer text-tt-muted hover:text-tt-navy">
+                      <button type="button" disabled={lock} onClick={() => draft.change(saved, { status: "skipped" })} className="cursor-pointer text-tt-muted hover:text-tt-navy">
                         Skip
                       </button>
                     )}
                     {t.status === "skipped" && (
-                      <button type="button" disabled={busy} onClick={() => run(() => setTaskStatus(tripId, t.id, "open"))} className="cursor-pointer text-tt-muted hover:text-tt-navy">
+                      <button type="button" disabled={lock} onClick={() => draft.change(saved, { status: "open" })} className="cursor-pointer text-tt-muted hover:text-tt-navy">
                         Reopen
                       </button>
                     )}
                     {!t.from_template && (
-                      <button type="button" disabled={busy} onClick={() => run(() => removeTask(tripId, t.id))} className="cursor-pointer text-tt-red" aria-label={`Remove "${t.title}"`}>
+                      <button type="button" disabled={lock} onClick={() => run(() => removeTask(tripId, t.id))} className="cursor-pointer text-tt-red" aria-label={`Remove "${t.title}"`}>
                         Remove
                       </button>
                     )}
@@ -160,6 +159,7 @@ export function Checklist({
           })}
         </ul>
       )}
+      {writable && <SaveBar draft={draft} />}
 
       {writable && (
         <>

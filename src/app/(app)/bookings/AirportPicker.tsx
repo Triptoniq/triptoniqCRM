@@ -16,12 +16,15 @@ export function AirportPicker({
   onChange,
   exclude,
   disabled,
+  allowAnyCode,
 }: {
   label: string;
   value: string | null;
   onChange: (code: string | null) => void;
   exclude?: string | null; // hide the airport picked on the other side
   disabled?: boolean;
+  /** also offer a typed 3-letter code that isn't in our airport list */
+  allowAnyCode?: boolean;
 }) {
   const id = useId();
   const selected = airportByCode(value);
@@ -33,6 +36,9 @@ export function AirportPicker({
   const options = open
     ? searchAirports(query, 9).filter((a) => a.code !== exclude).slice(0, 8)
     : [];
+  const typed = query.trim().toUpperCase();
+  if (allowAnyCode && /^[A-Z]{3}$/.test(typed) && typed !== exclude && !options.some((a) => a.code === typed))
+    options.push({ code: typed, city: typed, name: "Use this airport code", country: "" });
 
   const pick = (a: Airport) => {
     onChange(a.code);
@@ -56,7 +62,7 @@ export function AirportPicker({
         disabled={disabled}
         autoComplete="off"
         // show the picked airport until the user starts typing
-        value={open ? query : selected ? airportLabel(selected) : ""}
+        value={open ? query : selected ? airportLabel(selected) : (value ?? "")}
         placeholder="City or airport"
         onFocus={() => {
           setQuery("");
@@ -117,7 +123,7 @@ export function AirportPicker({
                 <span className="min-w-0">
                   <span className="block text-tt-md font-semibold">{a.city}</span>
                   <span className="block truncate text-tt-caption text-tt-muted">
-                    {a.name}, {a.country}
+                    {[a.name, a.country].filter(Boolean).join(", ")}
                   </span>
                 </span>
                 <span className="shrink-0 rounded-tt-sm border border-tt-line px-1.5 py-0.5 text-tt-caption font-semibold tracking-[0.04em]">

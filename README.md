@@ -62,4 +62,4 @@ Rules are enforced by Postgres RLS and `SECURITY DEFINER` functions; the app gua
 5. **Staff**: Settings → Team → Invite employee. Share the one-time link.
 6. **Meta webhook** (after App Review): callback `https://crm.triptoniq.com/api/meta/leads`, verify token = `META_VERIFY_TOKEN`.
 
-Not wired yet: outgoing email (Resend). Until then, password resets go through the admin "Reset link" in Settings → Team, and invoices are sent by hand as PDFs.
+Not wired yet: email for "Forgot password?". Until then, password resets go through the admin "Reset link" in Settings → Team. Invoices are sent by hand from Gmail as PDFs.

@@ -292,35 +292,44 @@ export async function generateChecklist(tripId: string): Promise<ActionState & {
   return { ok: true, added: Number(data ?? 0) };
 }
 
-export async function setTaskStatus(
-  tripId: string,
-  id: string,
-  status: (typeof TASK_STATUSES)[number],
-): Promise<ActionState> {
-  const guard = await requireRole([...EDITORS]);
-  if (!guard.ok) return { error: guard.error };
-  if (!TASK_STATUSES.includes(status)) return { error: GENERIC_ERROR };
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("pre_trip_tasks").update({ status }).eq("id", id).eq("trip_id", tripId).select("id");
-  if (error || !data?.length) return { error: GENERIC_ERROR };
-  revalidatePath(`/trips/${tripId}`);
-  revalidatePath("/tasks");
-  return { ok: true };
-}
+export type TaskChange = { id: string; status?: (typeof TASK_STATUSES)[number]; assignee_id?: string | null };
 
-export async function assignTask(tripId: string, id: string, assigneeId: string | null): Promise<ActionState> {
+/** Saves a batch of status / assignee edits (Tasks board + trip checklist "Save").
+ *  One UPDATE per distinct value; RLS decides which rows each role may touch.
+ *  ponytail: not one transaction — a failure midway leaves earlier groups saved;
+ *  re-saving is idempotent. Move to an RPC if partial saves become a problem. */
+export async function saveTasks(changes: TaskChange[]): Promise<ActionState> {
   const guard = await requireRole([...EDITORS]);
   if (!guard.ok) return { error: guard.error };
+  if (!Array.isArray(changes) || changes.length === 0 || changes.length > 500) return { error: GENERIC_ERROR };
+  const groups = new Map<string, { patch: Record<string, string | null>; ids: string[] }>();
+  const add = (key: string, patch: Record<string, string | null>, id: string) => {
+    const g = groups.get(key) ?? { patch, ids: [] };
+    g.ids.push(id);
+    groups.set(key, g);
+  };
+  for (const c of changes) {
+    if (typeof c?.id !== "string") return { error: GENERIC_ERROR };
+    if (c.status !== undefined) {
+      if (!TASK_STATUSES.includes(c.status)) return { error: GENERIC_ERROR };
+      add(`s:${c.status}`, { status: c.status }, c.id);
+    }
+    if (c.assignee_id !== undefined) {
+      if (c.assignee_id !== null && typeof c.assignee_id !== "string") return { error: GENERIC_ERROR };
+      add(`a:${c.assignee_id}`, { assignee_id: c.assignee_id || null }, c.id);
+    }
+  }
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("pre_trip_tasks")
-    .update({ assignee_id: assigneeId || null })
-    .eq("id", id)
-    .eq("trip_id", tripId)
-    .select("id");
-  if (error || !data?.length) return { error: GENERIC_ERROR };
-  revalidatePath(`/trips/${tripId}`);
-  return { ok: true };
+  const trips = new Set<string>();
+  let failed = false;
+  for (const { patch, ids } of groups.values()) {
+    const { data, error } = await supabase.from("pre_trip_tasks").update(patch).in("id", ids).select("trip_id");
+    if (error || (data ?? []).length !== ids.length) failed = true;
+    for (const r of data ?? []) trips.add(r.trip_id);
+  }
+  for (const t of trips) revalidatePath(`/trips/${t}`);
+  revalidatePath("/tasks");
+  return failed ? { error: "Some changes were not saved — refresh and check." } : { ok: true };
 }
 
 /** A one-off task (no template). */
@@ -331,6 +340,7 @@ export async function addTask(_prev: ActionState, f: FormData): Promise<ActionSt
   const title = text(f, "title");
   const due = text(f, "due_date") || null;
   if (!title) return { error: "What needs doing?" };
+  if (!tripId) return { error: "Pick a trip." };
   if (due && !isRealDate(due)) return { error: "Check the due date." };
   const supabase = await createClient();
   const { error } = await supabase.from("pre_trip_tasks").insert({
@@ -341,6 +351,7 @@ export async function addTask(_prev: ActionState, f: FormData): Promise<ActionSt
   });
   if (error) return { error: GENERIC_ERROR };
   revalidatePath(`/trips/${tripId}`);
+  revalidatePath("/tasks");
   return { ok: true };
 }
 

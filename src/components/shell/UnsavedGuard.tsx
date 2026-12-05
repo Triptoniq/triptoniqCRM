@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/Button";
  * Caught: links, the top-bar Back (confirmLeave), browser/phone back (one
  * extra history entry while unsaved), and reload/close (the browser's own
  * dialog — its text can't be changed).
- * ponytail: a button-only change (chips, steppers) isn't a field, so it isn't
- * counted; mark a page with markDirty() if that ever matters.
+ * A button-only change (chips, steppers) isn't a field, so it isn't counted;
+ * such a page calls markDirty() / markClean() itself (task Save bar does).
  */
 
 const edited = new Set<Element>();
@@ -25,6 +25,12 @@ let ask: ((leave: () => void) => void) | null = null;
 function isDirty() {
   for (const el of edited) if (!el.isConnected) edited.delete(el);
   return edited.size > 0;
+}
+
+/** Mark the page unsaved for a change that isn't a field (stays until markClean). */
+export function markDirty() {
+  edited.add(document.body);
+  pushSentinel();
 }
 
 /** Call after a save that keeps the values on screen (no <form> submit). */

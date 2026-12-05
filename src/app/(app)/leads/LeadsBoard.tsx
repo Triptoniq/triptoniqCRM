@@ -988,15 +988,13 @@ function ImportModal({
       )}
 
       <div className="mt-3 rounded-[10px] border border-[#E5D9AE] bg-tt-gold-soft px-3.5 py-2.5 text-[12.5px] text-[#6B5610]">
-        Dedupe: duplicate deliveries of the same Meta lead are skipped on
-        Meta&apos;s{" "}<b>leadgen_id</b> (delivery-level, idempotent). Every
-        accepted row creates a <b>new enquiry</b> (ENQ-25…); member matching is
-        phone-primary (E.164), email secondary — conflicts go to the review
-        queue, never auto-merged or blocked.
+        Leads already in the CRM are <b>skipped</b>: same Meta lead ID, or a
+        phone number that already has an open or newer lead. If a customer
+        match is unclear, the lead goes to the review queue.
       </div>
       <div className="mt-2 text-[10.5px] text-tt-muted">
-        On import: round-robin auto-assign (destination → salesperson rules in
-        Settings) · outcomes recorded per row on the import batch.
+        Leads go to the person in “Assigned to” if they have a login here;
+        the rest are shared out by the rules in Settings. Big files take a few minutes.
       </div>
       <div className="mt-[18px] flex justify-end gap-2">
         <Button variant="ghost" onClick={close}>

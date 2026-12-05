@@ -4,6 +4,7 @@ import { resolveTaxRates } from "@/lib/tax";
 import { CalculatorView } from "./CalculatorView";
 import type { SavedScenario } from "./actions";
 import type { RateCard } from "@/lib/rate-cards";
+import { FLIGHT_TRIAL_ROLES } from "@/lib/flight-search";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +50,10 @@ export default async function CalculatorPage() {
         valid_to: r.valid_to,
       }))}
       canWrite={canWrite}
+      liveFares={
+        process.env.FLIGHT_SEARCH_TRIAL === "1" &&
+        FLIGHT_TRIAL_ROLES.includes(session?.profile.role_key ?? "hr")
+      }
     />
   );
 }

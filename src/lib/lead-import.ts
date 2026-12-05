@@ -26,6 +26,7 @@ const SHEET_STATUS: Record<string, SheetStatus> = {
   "in connect": "contacted",
   postponed: "contacted",
   contacted: "contacted",
+  "in process": "contacted",
   pipeline: "quoted",
   quoted: "quoted",
 };
@@ -33,6 +34,39 @@ const SHEET_STATUS: Record<string, SheetStatus> = {
 /** The sales sheet's Status words → CRM stage; anything else (blank, unknown) → null = stays New. */
 export function sheetStatus(v: string): SheetStatus | null {
   return SHEET_STATUS[v.trim().toLowerCase().replace(/\s+/g, " ")] ?? null;
+}
+
+const p2 = (n: number) => String(n).padStart(2, "0");
+const toIST = (ms: number) => new Date(ms + 5.5 * 3_600_000).toISOString().slice(0, 19) + "+05:30";
+
+/**
+ * A sheet date or Meta's created_time → IST timestamp; null when it isn't a real date.
+ * Reads "2/6/2026 13:42:53", "10/4/26", "2026-02-26" and "2026-09-24T10:00:00+0000".
+ * Google Sheets writes month first; `dayFirst` is for sheets that don't.
+ */
+export function sheetDate(v: string, dayFirst = false): string | null {
+  const s = v.trim();
+  if (/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/.test(s)) {
+    const ms = Date.parse(s.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+    return Number.isNaN(ms) ? null : toIST(ms);
+  }
+  const m = s.match(/^(\d{1,4})[-/](\d{1,2})[-/](\d{2,4})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?)?$/i);
+  if (!m) return null;
+  const [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const [y, mo, d] = m[1]!.length === 4 ? [a, b, c] : dayFirst ? [c, b, a] : [c, a, b];
+  let h = Number(m[4] ?? 0);
+  if (m[7]) h = (h % 12) + (m[7].toLowerCase() === "pm" ? 12 : 0);
+  const out = `${y < 100 ? 2000 + y : y}-${p2(mo)}-${p2(d)}T${p2(h)}:${m[5] ?? "00"}:${m[6] ?? "00"}+05:30`;
+  const ms = Date.parse(out);
+  return !Number.isNaN(ms) && toIST(ms) === out ? out : null; // 30 Feb → null
+}
+
+/** Sheet name → the one staff member it fits ("Mishra Khushi Shyam" → "Khushi"); none or several → null. */
+export function matchStaff(name: string, staff: { id: string; name: string }[]): string | null {
+  const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
+  const have = new Set(words(name));
+  const hits = staff.filter((s) => words(s.name).length > 0 && words(s.name).every((w) => have.has(w)));
+  return hits.length === 1 ? hits[0]!.id : null;
 }
 
 /** Meta form answer "me_and_my_partner" → "Me and my partner". */
@@ -71,6 +105,9 @@ export type MapTarget =
   | "status"
   | "comment"
   | "lead_date"
+  | "contacted_on"
+  | "follow_up"
+  | "owner"
   | "note"
   | "meta"
   | "skip";
@@ -87,7 +124,10 @@ export const TARGET_LABELS: [MapTarget, string][] = [
   ["travelling_with", "Travelling with"],
   ["status", "Status (sheet)"],
   ["comment", "Comment → lead update"],
-  ["lead_date", "Lead date"],
+  ["lead_date", "Lead date & time"],
+  ["contacted_on", "Last contacted on"],
+  ["follow_up", "Next follow-up date"],
+  ["owner", "Assigned to"],
   ["note", "Note"],
   ["meta", "Campaign / meta"],
   ["skip", "— skip —"],
@@ -102,11 +142,18 @@ export function defaultTarget(header: string, sample: string): MapTarget {
     name: "name",
     phone_number: "phone",
     phone: "phone",
+    contact_number: "phone",
+    mobile_number: "phone",
     email: "email",
+    email_address: "email",
     id: "leadgen_id",
     leadgen_id: "leadgen_id",
     lead_id: "leadgen_id",
-    created_time: "meta",
+    created_time: "lead_date",
+    timestamp: "lead_date",
+    planned_time: "meta",
+    actual_time: "contacted_on",
+    assigned_to: "owner",
     ad_id: "meta",
     ad_name: "meta",
     adset_id: "meta",
@@ -120,9 +167,11 @@ export function defaultTarget(header: string, sample: string): MapTarget {
     comment: "comment",
     comments: "comment",
     remarks: "comment",
+    internal_remark: "comment",
   };
   if (exact[h]) return exact[h];
   if (h.includes("destination")) return "destination";
+  if (/^(next_)?follow[-_ ]?up/.test(h)) return "follow_up";
   if (h.includes("travelling") || h.includes("traveling")) return "travelling_with";
   if (h.includes("pax") || h.includes("traveller") || h.includes("traveler"))
     return "pax";
@@ -139,6 +188,13 @@ export function buildPayload(
   mapping: Record<string, MapTarget>,
   destination: string,
 ): ImportRowPayload[] {
+  // one day above 12 in first place means the whole sheet writes day first
+  const dateCols = headers.flatMap((h, i) =>
+    ["lead_date", "contacted_on", "follow_up"].includes(mapping[h] ?? "") ? [i] : [],
+  );
+  const dayFirst = rows.some((r) =>
+    dateCols.some((i) => Number((r[i] ?? "").trim().match(/^(\d{1,2})[-/]\d{1,2}[-/]/)?.[1] ?? 0) > 12),
+  );
   return rows.map((r) => {
     const raw: Record<string, string> = {};
     headers.forEach((h, i) => (raw[h] = r[i] ?? ""));
@@ -155,6 +211,10 @@ export function buildPayload(
       meta: {},
       status: null,
       comment: null,
+      leadAt: null,
+      contactedOn: null,
+      followUpOn: null,
+      owner: null,
     };
     headers.forEach((h, i) => {
       const v = (r[i] ?? "").trim();
@@ -194,10 +254,20 @@ export function buildPayload(
           p.status = sheetStatus(v);
           break;
         case "comment":
-          p.comment = v;
+          p.comment = p.comment ? `${p.comment} · ${v}` : v;
           break;
         case "lead_date":
-          p.meta.lead_date = v;
+          p.meta.lead_date ??= v;
+          p.leadAt ??= sheetDate(v, dayFirst);
+          break;
+        case "contacted_on":
+          p.contactedOn = sheetDate(v, dayFirst)?.slice(0, 10) ?? null;
+          break;
+        case "follow_up":
+          p.followUpOn = sheetDate(v, dayFirst)?.slice(0, 10) ?? null;
+          break;
+        case "owner":
+          p.owner = v;
           break;
         case "note":
           p.note = p.note ? `${p.note} · ${v}` : v;

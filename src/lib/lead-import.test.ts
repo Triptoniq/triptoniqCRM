@@ -1,6 +1,6 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildPayload, defaultTarget, destinationFromFilename, prettyAnswer, sheetStatus } from './lead-import.ts'
+import { buildPayload, defaultTarget, destinationFromFilename, matchStaff, prettyAnswer, sheetDate, sheetStatus } from './lead-import.ts'
 
 it('the Phuket & Krabi sheet maps every filled column and keeps the answers', () => {
   const headers = ['Column 1', "the_trip_cost's_₹1,03,500_per_person._is_this_within_your_budget?", 'who_will_be_travelling?',
@@ -62,4 +62,44 @@ it('spaced headers map; ranges and words in pax/budget go to the note, not a joi
   assert.equal(b!.pax, 4)
   assert.equal(b!.budget, 75000)
   assert.equal(b!.note, null)
+})
+
+it('the Lead Manager sheet keeps its date, phone, status, remark, follow-up and owner', () => {
+  const headers = ['Timestamp', 'Enquiry No', 'Full Name', 'Contact Number', 'Email Address', 'Destinations', 'Status',
+    'Planned TIme', 'Assigned To', 'Actual Time', 'Internal Remark', 'Follow-up Dates']
+  const row = ['11/25/2026 11:59:33', 'ENQ-1', 'Asha', '9811111111', 'a@b.c', 'Goa', 'In process',
+    '11/26/2026 9:00:00', 'Ipsa Jain', '11/27/2026', 'Call later', '12/10/2026']
+  const mapping = Object.fromEntries(headers.map((h, i) => [h, defaultTarget(h, row[i]!)]))
+  const [p] = buildPayload(headers, [row], mapping, '')
+  assert.equal(p!.leadAt, '2026-11-25T11:59:33+05:30')
+  assert.equal(p!.phone, '9811111111')
+  assert.equal(p!.email, 'a@b.c')
+  assert.equal(p!.status, 'contacted')
+  assert.equal(p!.comment, 'Call later')
+  assert.equal(p!.contactedOn, '2026-11-27')
+  assert.equal(p!.followUpOn, '2026-12-10')
+  assert.equal(p!.owner, 'Ipsa Jain')
+})
+
+it('sheet dates: month first unless told otherwise, Meta time in IST, nonsense is null', () => {
+  assert.equal(sheetDate('10/4/26'), '2026-10-04T00:00:00+05:30')
+  assert.equal(sheetDate('10/4/26', true), '2026-04-10T00:00:00+05:30')
+  assert.equal(sheetDate('2026-02-26'), '2026-02-26T00:00:00+05:30')
+  assert.equal(sheetDate('2026-09-24T10:00:00+0000'), '2026-09-24T15:30:00+05:30')
+  assert.equal(sheetDate('1/2/2026 3:05 PM'), '2026-01-02T15:05:00+05:30')
+  for (const bad of ['', 'soon', '2/30/2026', '13/13/2026']) assert.equal(sheetDate(bad), null)
+})
+
+it('one day above 12 makes the whole sheet day first', () => {
+  const rows = [['A', '5/11/2026'], ['B', '25/11/2026']]
+  const out = buildPayload(['Name', 'Date'], rows, { Name: 'name', Date: 'lead_date' }, '')
+  assert.deepEqual(out.map((p) => p.leadAt!.slice(0, 10)), ['2026-11-05', '2026-11-25'])
+})
+
+it('sheet names match one staff member or nobody', () => {
+  const staff = [{ id: 'k', name: 'Khushi' }, { id: 'i', name: 'ipsa jain' }]
+  assert.equal(matchStaff('Mishra Khushi Shyam', staff), 'k')
+  assert.equal(matchStaff('Ipsa Jain', staff), 'i')
+  assert.equal(matchStaff('Saloni Gupta', staff), null)
+  assert.equal(matchStaff('Khushi', [...staff, { id: 'k2', name: 'khushi' }]), null)
 })

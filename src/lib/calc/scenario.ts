@@ -20,9 +20,11 @@ export type ScenarioMeta = {
   endDate: string;
   origin: string;
   destination: string;
-  vias: string[]; // multi-city connections
+  legs: Leg[]; // multi-city flights, in order (empty otherwise)
   daysManual: boolean; // trip days typed (overrides date derivation)
 };
+
+export type Leg = { from: string; to: string; date: string };
 
 export type ScenarioPayload = { engine: CalcV2Inputs; meta: ScenarioMeta };
 
@@ -30,7 +32,7 @@ export type ScenarioPayload = { engine: CalcV2Inputs; meta: ScenarioMeta };
 const MAX_LINES = 30;
 const MAX_LABEL = 120;
 const MAX_TEXT = 200;
-const MAX_VIAS = 6;
+export const MAX_LEGS = 6;
 export const MONEY_MAX = 99_999_999;
 export const PAX_MAX = 999;
 export const DAYS_MAX = 365;
@@ -92,10 +94,19 @@ export function sanitizePayload(raw: unknown): ScenarioPayload | null {
     sellingPricePerHead: num(e.sellingPricePerHead, 0, MONEY_MAX),
   };
 
-  const vias = (Array.isArray(m.vias) ? m.vias : [])
-    .slice(0, MAX_VIAS)
-    .map((v) => str(v, MAX_TEXT))
-    .filter(Boolean);
+  const origin = str(m.origin, MAX_TEXT);
+  const destination = str(m.destination, MAX_TEXT);
+  const startDate = str(m.startDate, 10);
+  let legs: Leg[] = (Array.isArray(m.legs) ? m.legs : []).slice(0, MAX_LEGS).map((l) => {
+    const o = (typeof l === "object" && l !== null ? l : {}) as Record<string, unknown>;
+    const date = str(o.date, 10);
+    return { from: str(o.from, MAX_TEXT), to: str(o.to, MAX_TEXT), date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "" };
+  });
+  // Legacy saves stored multi-city as connection cities (vias): rebuild them as legs.
+  if (m.tripKind === "multi" && !Array.isArray(m.legs) && Array.isArray(m.vias)) {
+    const stops = [origin, ...m.vias.map((v) => str(v, MAX_TEXT)).filter(Boolean), destination];
+    legs = stops.slice(1, MAX_LEGS + 1).map((to, i) => ({ from: stops[i], to, date: i === 0 ? startDate : "" }));
+  }
 
   return {
     engine: sanitized,
@@ -105,11 +116,11 @@ export function sanitizePayload(raw: unknown): ScenarioPayload | null {
       children: num(m.children, 0, PAX_MAX),
       infants: num(m.infants, 0, PAX_MAX),
       cabin: pick(m.cabin, CABINS, "Economy"),
-      startDate: str(m.startDate, 10),
+      startDate,
       endDate: str(m.endDate, 10),
-      origin: str(m.origin, MAX_TEXT),
-      destination: str(m.destination, MAX_TEXT),
-      vias,
+      origin,
+      destination,
+      legs,
       daysManual: m.daysManual === true,
     },
   };

@@ -20,8 +20,10 @@ import {
 import {
   airportCode,
   CABINS,
+  MAX_LEGS,
   sanitizePayload,
   type Cabin,
+  type Leg,
   type ScenarioPayload,
   type TripKind,
 } from "@/lib/calc/scenario";
@@ -30,6 +32,9 @@ import { markClean } from "@/components/shell/UnsavedGuard";
 import type { RateCard } from "@/lib/rate-cards";
 import { todayIST } from "../bookings/format";
 import { RateCardPicker } from "./RateCardPicker";
+import { AirportPicker } from "../bookings/AirportPicker";
+import { LiveFarePicker } from "./LiveFarePicker";
+import { guessIata } from "@/lib/flight-search";
 import { EmptyState } from "@/components/ui/EmptyState";
 import {
   deleteScenario,
@@ -347,12 +352,15 @@ export function CalculatorView({
   scenarios: initialScenarios,
   rateCards,
   canWrite,
+  liveFares = false,
 }: {
   taxRates: TaxRates;
   taxDefaulted: ("gst" | "tcs")[];
   scenarios: SavedScenario[];
   rateCards: RateCard[];
   canWrite: boolean;
+  /** TRIAL: FLIGHT_SEARCH_TRIAL=1 and a FLIGHT_TRIAL_ROLES user. */
+  liveFares?: boolean;
 }) {
   // ---- Trip Planner ----
   const [mode, setMode] = useState<CalcV2Mode>("fit");
@@ -369,8 +377,7 @@ export function CalculatorView({
   const [endDate, setEndDate] = useState("");
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
-  const [vias, setVias] = useState<string[]>([]);
-  const [viaDraft, setViaDraft] = useState("");
+  const [legs, setLegs] = useState<Leg[]>([]);
   const [daysManual, setDaysManual] = useState<string | null>(null);
   const [openChip, setOpenChip] = useState<string | null>(null);
 
@@ -426,12 +433,22 @@ export function CalculatorView({
   const tmRateDefault = intl ? 3500 : 2000;
   const tmDailyRate = tmRate ? parseMoney(tmRate) : tmRateDefault;
 
+  // Multi-city: route and dates come from the flight legs.
+  const multi = tripKind === "multi";
+  const legDates = legs.map((l) => l.date).filter(Boolean).sort();
+  const tripStart = multi ? (legDates[0] ?? "") : startDate;
+  const tripEnd = multi ? (legDates.at(-1) ?? "") : endDate;
+  const tripOrigin = multi ? (legs[0]?.from ?? "") : origin;
+  const tripDestination = multi ? (legs.at(-1)?.to ?? "") : destination;
+  const setLeg = (i: number, patch: Partial<Leg>) =>
+    setLegs((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+
   const derivedDays =
-    tripKind !== "oneway" && startDate && endDate
+    tripKind !== "oneway" && tripStart && tripEnd
       ? Math.max(
           1,
           Math.round(
-            (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000,
+            (Date.parse(tripEnd) - Date.parse(tripStart)) / 86_400_000,
           ) + 1,
         )
       : null;
@@ -485,16 +502,16 @@ export function CalculatorView({
         children,
         infants,
         cabin,
-        startDate,
-        endDate,
-        origin,
-        destination,
-        vias,
+        startDate: tripStart,
+        endDate: tripEnd,
+        origin: tripOrigin,
+        destination: tripDestination,
+        legs: multi ? legs : [],
         daysManual: daysManual !== null,
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engineInputsKey, tripKind, adults, children, infants, cabin, startDate, endDate, origin, destination, vias, daysManual],
+    [engineInputsKey, tripKind, adults, children, infants, cabin, tripStart, tripEnd, tripOrigin, tripDestination, multi, legs, daysManual],
   );
 
   // unsaved-changes guard (beforeunload; in-app modal deferred with router)
@@ -527,7 +544,7 @@ export function CalculatorView({
     setEndDate("");
     setOrigin("");
     setDestination("");
-    setVias([]);
+    setLegs([]);
     setDaysManual(null);
     setTmRate(""); // trip type resets to domestic, so drop the day-rate override too
   }
@@ -600,7 +617,7 @@ export function CalculatorView({
     setEndDate(m?.endDate ?? "");
     setOrigin(m?.origin ?? "");
     setDestination(m?.destination ?? "");
-    setVias(m?.vias ?? []);
+    setLegs(m?.legs ?? []);
     setDaysManual(m?.daysManual ? String(e.tripDays) : null);
     setTmCount(e.tmCount);
     setTmTouched(true);
@@ -664,6 +681,12 @@ export function CalculatorView({
     const n = ++customSeq.current;
     setRows((rs) => [...rs, { key: `custom-${n}`, id: `custom-${n}`, ...line }]);
     setRatesOpen(false);
+  }
+  const [faresOpen, setFaresOpen] = useState(false);
+  function applyLiveFare(perHead: number, summary: string) {
+    patchRow("flights", { amount: String(perHead), basis: "head" });
+    setFaresOpen(false);
+    toast(`Flights set to ₹${perHead.toLocaleString("en-IN")} per person: ${summary}`);
   }
   function addRow() {
     const n = ++customSeq.current;
@@ -829,6 +852,12 @@ export function CalculatorView({
                     type="button"
                     onClick={() => {
                       setTripKind(v);
+                      if (v === "multi" && legs.length === 0)
+                        // start from the current route: out, then on from the destination
+                        setLegs([
+                          { from: guessIata(origin) || origin, to: guessIata(destination) || destination, date: startDate },
+                          { from: guessIata(destination) || destination, to: "", date: "" },
+                        ]);
                       setOpenChip(null);
                     }}
                     className={`block w-full cursor-pointer rounded-tt-sm border-none bg-transparent px-2 py-2 text-left font-ui text-tt-md hover:bg-tt-gold-soft ${v === tripKind ? "font-bold text-tt-navy" : "text-tt-ink"}`}
@@ -836,53 +865,6 @@ export function CalculatorView({
                     {l}
                   </button>
                 ))}
-                {tripKind === "multi" && (
-                  <div className="mt-2 border-t border-tt-line-soft pt-2.5">
-                    <b className="mb-1.5 block text-tt-sm">Connection(s) at</b>
-                    <div className="flex gap-1.5">
-                      <input
-                        className={`${inputCls} flex-1`}
-                        placeholder="e.g. BOM — Mumbai"
-                        value={viaDraft}
-                        onChange={(e) => setViaDraft(e.target.value)}
-                      />
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          if (viaDraft.trim() && vias.length < 6) {
-                            setVias((v) => [...v, viaDraft.trim()]);
-                            setViaDraft("");
-                          }
-                        }}
-                      >
-                        ＋
-                      </Button>
-                    </div>
-                    {vias.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {vias.map((v, i) => (
-                          <span
-                            key={`${v}-${i}`}
-                            className="inline-flex items-center gap-1 rounded-tt-pill bg-tt-gold-soft px-2.5 py-0.5 text-tt-xs font-semibold text-tt-gold-ink"
-                          >
-                            Via {airportCode(v) || v}
-                            <button
-                              type="button"
-                              aria-label={`Remove ${v}`}
-                              className="cursor-pointer border-none bg-transparent text-tt-gold-ink"
-                              onClick={() =>
-                                setVias((vv) => vv.filter((_, j) => j !== i))
-                              }
-                            >
-                              ✕
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
               </Chip>
 
               <Chip
@@ -966,6 +948,7 @@ export function CalculatorView({
                 </div>
               </Chip>
 
+              {!multi && (
               <Chip
                 id="dates"
                 openChip={openChip}
@@ -995,9 +978,72 @@ export function CalculatorView({
                   </PopRow>
                 )}
               </Chip>
+              )}
             </div>
 
-            {/* airport row */}
+            {/* multi-city: one row per flight */}
+            {multi ? (
+              <div className="flex flex-col gap-2 border-t border-tt-line-soft pt-3.5">
+                {legs.map((l, i) => (
+                  <div key={i} className="flex items-stretch gap-2">
+                    <div className="grid flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_170px] items-end gap-2 rounded-[10px] border border-tt-line bg-white p-2.5 max-[760px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+                      <AirportPicker label="From" value={l.from || null} exclude={l.to} allowAnyCode
+                        onChange={(c) => setLeg(i, { from: c ?? "" })} />
+                      <button
+                        type="button"
+                        title="Swap"
+                        aria-label={`Swap from and to on flight ${i + 1}`}
+                        onClick={() => setLeg(i, { from: l.to, to: l.from })}
+                        className="h-9 w-9 shrink-0 cursor-pointer rounded-full border border-tt-line bg-white text-[15px] text-tt-navy hover:border-tt-gold"
+                      >
+                        ⇄
+                      </button>
+                      <AirportPicker label="To" value={l.to || null} exclude={l.from} allowAnyCode
+                        onChange={(c) => setLeg(i, { to: c ?? "" })} />
+                      <div className="max-[760px]:col-span-3">
+                        <label htmlFor={`leg-date-${i}`} className="mb-[5px] block text-tt-caption font-semibold tracking-[0.04em] text-tt-muted uppercase">
+                          Depart
+                        </label>
+                        <input
+                          id={`leg-date-${i}`}
+                          type="date"
+                          className={inputCls}
+                          value={l.date}
+                          min={legs[i - 1]?.date || undefined}
+                          onChange={(e) => setLeg(i, { date: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Remove flight ${i + 1}`}
+                      title="Remove flight"
+                      disabled={legs.length <= 2}
+                      onClick={() => setLegs((ls) => ls.filter((_, j) => j !== i))}
+                      className="w-11 shrink-0 cursor-pointer rounded-[10px] border border-tt-line bg-white text-[16px] text-tt-muted hover:text-tt-red disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      🗑
+                    </button>
+                  </div>
+                ))}
+                <div className="flex flex-wrap items-center gap-3">
+                  {legs.length < MAX_LEGS && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setLegs((ls) => [...ls, { from: ls.at(-1)?.to ?? "", to: "", date: "" }])}
+                    >
+                      ＋ Add flight
+                    </Button>
+                  )}
+                  {!flightsOnly && (
+                    <span className={`rounded-tt-pill px-[9px] py-0.5 text-tt-xs font-semibold ${intl ? "bg-tt-navy-soft text-tt-navy" : "bg-tt-green-soft text-tt-green"}`}>
+                      {intl ? `International — GST ${gstPct}% + TCS ${tcsPct}%` : `Domestic — GST ${gstPct}%`}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : (
             <div className="flex flex-wrap items-end gap-3 border-t border-tt-line-soft pt-3.5">
               <div className="min-w-[160px] flex-1">
                 <label className="mb-[5px] block text-tt-xs font-semibold tracking-[.06em] text-tt-muted uppercase">
@@ -1049,6 +1095,7 @@ export function CalculatorView({
                 </span>
               )}
             </div>
+            )}
 
             {/* trip days strip */}
             <div className="mt-3.5 flex items-center gap-3 rounded-[10px] border border-tt-line bg-white px-3.5 py-2.5">
@@ -1070,6 +1117,11 @@ export function CalculatorView({
             <div className="mb-3.5 flex flex-wrap items-start justify-between gap-3">
               <h3 className="text-[16px] font-semibold">Vendor costs</h3>
               <div className="flex gap-2">
+                {liveFares && (
+                  <Button variant="ghost" size="sm" onClick={() => setFaresOpen(true)}>
+                    Live fares (trial)
+                  </Button>
+                )}
                 {rateCards.length > 0 && (
                   <Button variant="ghost" size="sm" onClick={() => setRatesOpen(true)}>
                     From rate card
@@ -1091,6 +1143,22 @@ export function CalculatorView({
                 day={/^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : todayIST()}
                 onAdd={addRateLine}
                 onClose={() => setRatesOpen(false)}
+              />
+            )}
+            {faresOpen && (
+              <LiveFarePicker
+                initial={{
+                  origin: guessIata(origin),
+                  destination: guessIata(destination),
+                  departureDate: /^\d{4}-\d{2}-\d{2}$/.test(startDate) && startDate >= todayIST() ? startDate : "",
+                  returnDate: tripKind === "round" && /^\d{4}-\d{2}-\d{2}$/.test(endDate) ? endDate : "",
+                  adults,
+                  cabin,
+                }}
+                childrenAndInfants={mode === "git" ? 0 : children + infants}
+                today={todayIST()}
+                onUse={applyLiveFare}
+                onClose={() => setFaresOpen(false)}
               />
             )}
 

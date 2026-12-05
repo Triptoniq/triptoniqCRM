@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/api-guard";
+import { matchStaff } from "@/lib/lead-import";
 import { todayIST } from "../bookings/format";
 
 // note: "use server" modules may only export async functions — keep local
@@ -175,6 +176,11 @@ function rowError(r: ImportRowPayload, n: number): string | null {
     return `${at}: comment longer than ${LIMITS.note} characters.`;
   if (r.status !== null && !["contacted", "quoted", "lost"].includes(r.status))
     return `${at}: unknown status.`;
+  if (r.leadAt && Number.isNaN(Date.parse(r.leadAt))) return `${at}: check the lead date.`;
+  if ([r.contactedOn, r.followUpOn].some((d) => d && !/^\d{4}-\d{2}-\d{2}$/.test(d)))
+    return `${at}: check the contact and follow-up dates.`;
+  if (r.owner && r.owner.length > LIMITS.name)
+    return `${at}: assigned-to name longer than ${LIMITS.name} characters.`;
   if (r.budget !== null && (r.budget < 0 || r.budget > BUDGET_MAX))
     return `${at}: budget must be between 0 and ${BUDGET_MAX}.`;
   if (r.pax !== null && (r.pax < 1 || r.pax > PAX_MAX))
@@ -314,8 +320,16 @@ export type ImportRowPayload = {
   meta: Record<string, string>;
   /** sheet Status already mapped to a stage; null = stays new */
   status: "contacted" | "quoted" | "lost" | null;
-  /** saved as a lead update dated today (and lost reason when lost) */
+  /** saved as a lead update (and lost reason when lost) */
   comment: string | null;
+  /** when the enquiry came in (IST timestamp) → the lead's created date */
+  leadAt: string | null;
+  /** YYYY-MM-DD; dates the comment */
+  contactedOn: string | null;
+  /** YYYY-MM-DD */
+  followUpOn: string | null;
+  /** staff name from the sheet; unknown names are auto-assigned */
+  owner: string | null;
 };
 
 export type ImportResult =
@@ -325,7 +339,7 @@ export type ImportResult =
       review: number;
       duplicates: number;
       rejected: number;
-      /** leads created but whose status/comment was refused (e.g. not the owner) */
+      /** leads created but whose status/comment/owner/date was refused (e.g. not the owner) */
       unsaved: number;
     }
   | { ok: false; error: string; notSeeded?: boolean };
@@ -366,9 +380,15 @@ export async function importEnquiries(
   let review = 0;
   let duplicates = 0;
   let rejected = 0;
-  let unsaved = 0;
+  const unsaved = new Set<string>();
+  const dated: { id: string; at: string }[] = [];
   let notSeeded = false;
   const today = todayIST();
+  const { data: staff } = await supabase
+    .from("profiles")
+    .select("id, name")
+    .eq("active", true)
+    .in("role_key", ["super_admin", "admin", "sales", "ops"]);
 
   // ponytail: sequential per-row RPC calls — ~3 round-trips/row caps this at
   // roughly 2–4 rows/sec. Fine for 2000-row Meta exports; upgrade path is a
@@ -399,6 +419,28 @@ export async function importEnquiries(
       rejected++;
       await setRow("rejected", "missing lead name");
       continue;
+    }
+
+    // Already in the CRM: this phone has an open lead, or one at least as recent
+    // as this row. Someone whose old lead is closed and who asks again gets a new one.
+    // ponytail: sales only see their own + unassigned leads, so their imports can
+    // miss a colleague's; move into create_enquiry_pipeline if that matters.
+    const digits = (r.phone ?? "").replace(/\D/g, "").slice(-10);
+    if (digits.length === 10) {
+      const { data: prior } = await supabase
+        .from("enquiries")
+        .select("status, created_at")
+        .like("phone_normalized", `%${digits}`);
+      const covered = prior?.some(
+        (e) =>
+          ["new", "contacted", "quoted"].includes(e.status) ||
+          (r.leadAt !== null && Date.parse(e.created_at) >= Date.parse(r.leadAt)),
+      );
+      if (covered) {
+        duplicates++;
+        await setRow("duplicate");
+        continue;
+      }
     }
 
     const result = await runPipeline(supabase, {
@@ -439,18 +481,39 @@ export async function importEnquiries(
       await setRow("imported", null, result.enquiryId);
     }
 
-    // the sheet's own progress: comment → update (moves status too), else just the status
-    const after = r.comment
+    if (r.leadAt && Date.parse(r.leadAt) <= Date.now()) dated.push({ id: result.enquiryId, at: r.leadAt });
+
+    const owner = r.owner ? matchStaff(r.owner, staff ?? []) : null;
+    if (owner) {
+      const { error } = await supabase.rpc("assign_enquiry", {
+        p_enquiry_id: result.enquiryId,
+        p_assignee: owner,
+      });
+      if (error) unsaved.add(result.enquiryId);
+    }
+
+    // the sheet's own progress: comment / follow-up → update (moves status too), else just the status
+    const said = [r.contactedOn, r.leadAt?.slice(0, 10)].find((d) => d && d <= today) ?? today;
+    // a follow-up from before the last contact has already happened
+    const followUp = r.followUpOn && r.followUpOn >= said ? r.followUpOn : "";
+    const after = r.comment || followUp
       ? await addLeadUpdate(result.enquiryId, {
-          updateOn: today,
-          note: r.comment,
-          followUpOn: "",
+          updateOn: said,
+          note: r.comment ?? "Follow-up date from the imported sheet",
+          followUpOn: followUp,
           status: r.status ?? "",
         })
       : r.status
         ? await updateEnquiryStatus(result.enquiryId, r.status)
         : null;
-    if (after && !after.ok) unsaved++;
+    if (after && !after.ok) unsaved.add(result.enquiryId);
+  }
+
+  // Dates go on last: auto-assign picks whoever got a lead longest ago (by
+  // created_at), so back-dating as we go would send every lead to one person.
+  for (const { id, at } of dated) {
+    const { data } = await supabase.from("enquiries").update({ created_at: at }).eq("id", id).select("id");
+    if (!data?.length) unsaved.add(id);
   }
 
   await supabase.rpc("finalize_import_batch", {
@@ -464,7 +527,7 @@ export async function importEnquiries(
 
   revalidatePath("/leads");
   if (notSeeded) return { ok: false, error: NOT_SEEDED_MESSAGE, notSeeded };
-  return { ok: true, imported, review, duplicates, rejected, unsaved };
+  return { ok: true, imported, review, duplicates, rejected, unsaved: unsaved.size };
 }
 
 // ============================================================
