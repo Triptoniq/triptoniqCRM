@@ -1,3 +1,5 @@
+-- Note: written for the 060 behaviour (one row revived as unread). Since 062 a read
+-- row stays read and the count restarts, so check 062 with 062_lead_assigned_stays_read_test.sql.
 -- Test for 061 auto-routed lead notifications. Apply 061 first, then run this
 -- whole file in the Supabase SQL Editor (runs as the trusted owner, like the
 -- Meta webhook). It ends with a deliberate ERROR that shows the results AND

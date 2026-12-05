@@ -75,7 +75,7 @@ export default async function NewProposalPage({
     (enquiries ?? []) as unknown as EnquiryDb[]
   ).map((e) => ({
     id: e.id,
-    label: `${e.enquiry_no} · ${e.name}`,
+    label: `${e.name} · ${e.enquiry_no}`, // name first: typing in the select jumps to it
     memberName: e.member?.name ?? null,
     destination: e.destination_interest,
   }));
