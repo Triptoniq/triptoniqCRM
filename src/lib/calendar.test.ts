@@ -41,13 +41,15 @@ it('calendarItems: trip start/end, flights, owing payments', () => {
 
 it('calendarItems: open tasks on their due date, overdue flagged', () => {
   const tasks = [
-    { id: 'k1', title: 'Visa', due_date: '2026-10-03', trip_id: 't1', trip_name: 'Dubai' },
-    { id: 'k2', title: 'Hotels', due_date: '2026-10-20', trip_id: 't2', trip_name: 'Goa' },
+    { id: 'k1', title: 'Visa', due_date: '2026-10-03', on: 'Dubai', href: '/trips/t1' },
+    { id: 'k2', title: 'Hotels', due_date: '2026-10-20', on: 'Goa', href: '/trips/t2' },
+    { id: 'k3', title: 'Call back', due_date: '2026-10-21', on: null, href: '/tasks?view=mine' },
   ]
   const all = calendarItems([], [], [], '2026-10-01', '2026-10-31', tasks, '2026-10-07')
   assert.deepEqual(all.map((i) => [i.date, i.kind, i.label, i.overdue]), [
     ['2026-10-03', 'task', 'Visa · Dubai', true],
     ['2026-10-20', 'task', 'Hotels · Goa', false],
+    ['2026-10-21', 'task', 'Call back', false],
   ])
 })
 

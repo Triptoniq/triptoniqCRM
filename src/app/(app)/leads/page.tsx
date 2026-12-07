@@ -6,23 +6,41 @@ import { LeadsBoard, type EnquiryRow, type ReviewRow } from "./LeadsBoard";
 
 export const dynamic = "force-dynamic";
 
-// Won/Lost columns keep the last 90 days; open stages show everything.
-const CLOSED_DAYS = 90;
-const daysAgoIso = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+const SELECT =
+  "id, enquiry_no, member_id, name, phone, email, source, meta, destination_interest, budget, pax, travel_type, status, lost_reason, owner_profile_id, created_at, updated_at, won_at, last_update_on, last_update_note, next_follow_up_on, owner:profiles!enquiries_owner_profile_id_fkey(name)";
+const PAGE = 1000; // Supabase's per-request row cap
+const BOARD_META = ["platform", "campaign_name", "ad_name", "Enquiry No"];
+
+/** Every lead the caller can see (RLS), newest first, read 1000 at a time.
+ *  ponytail: whole list goes to the browser (~7k leads today); move search and
+ *  columns server-side if this passes ~30k. */
+async function allEnquiries(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const rows: unknown[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("enquiries")
+      .select(SELECT)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) return { data: null, error };
+    // the board reads only these meta keys (card tooltip + search); the lead page shows the rest
+    // and the card's footer line holds only the start of a lost reason (full text on the lead page)
+    for (const r of data as { meta: Record<string, unknown> | null; lost_reason: string | null }[]) {
+      r.meta = Object.fromEntries(Object.entries(r.meta ?? {}).filter(([k]) => BOARD_META.includes(k)));
+      if (r.lost_reason && r.lost_reason.length > 80) r.lost_reason = r.lost_reason.slice(0, 80) + "…";
+    }
+    rows.push(...data);
+    if (data.length < PAGE) return { data: rows, error: null };
+  }
+}
 
 export default async function LeadsPage() {
   const supabase = await createClient();
-  const closedSince = daysAgoIso(CLOSED_DAYS);
   const session = await getSessionProfile();
 
   const [{ data: enquiries, error }, { data: reviews, error: reviewsError }] = await Promise.all([
-    supabase
-      .from("enquiries")
-      .select(
-        "id, enquiry_no, member_id, name, phone, email, source, meta, destination_interest, budget, pax, travel_type, status, lost_reason, owner_profile_id, created_at, updated_at, won_at, last_update_on, last_update_note, next_follow_up_on, owner:profiles!enquiries_owner_profile_id_fkey(name)",
-      )
-      .or(`status.in.(new,contacted,quoted),updated_at.gte.${closedSince}`)
-      .order("created_at", { ascending: false }),
+    allEnquiries(supabase),
     supabase
       .from("enquiry_review_queue")
       .select(

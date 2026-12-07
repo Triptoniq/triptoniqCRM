@@ -23,6 +23,7 @@ import {
 import { AssignLead } from "./AssignLead";
 import { EditLeadButton } from "./EditLeadButton";
 import { LeadUpdates, type LeadUpdateRow } from "./LeadUpdates";
+import { AddTaskForm, TaskBoard, type BoardTask } from "../../tasks/TaskBoard";
 
 export const metadata: Metadata = { title: "Lead — Travis" };
 
@@ -64,7 +65,7 @@ export default async function LeadDetailPage({
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data }, { data: proposals }, { data: bookings }, session, { data: updates }, { data: staff }] =
+  const [{ data }, { data: proposals }, { data: bookings }, session, { data: updates }, { data: staff }, { data: tasks }] =
     await Promise.all([
       supabase
         .from("enquiries")
@@ -101,6 +102,13 @@ export default async function LeadDetailPage({
         .eq("active", true)
         .in("role_key", ["super_admin", "admin", "sales", "ops"])
         .order("name"),
+      // open tasks on this lead (065); RLS: sales see the ones given to them or that they made
+      supabase
+        .from("pre_trip_tasks")
+        .select("id, title, due_date, assignee_id, trip_id, enquiry_id")
+        .eq("enquiry_id", id)
+        .eq("status", "open")
+        .order("due_date", { nullsFirst: false }),
     ]);
   if (!data) notFound();
   const e = data as unknown as Enquiry;
@@ -265,6 +273,20 @@ export default async function LeadDetailPage({
           isAdmin={["super_admin", "admin"].includes(role)}
         />
       </Card>
+
+      {["super_admin", "admin", "sales", "ops"].includes(role) && (
+        <Card title="Tasks" className="mb-4">
+          <AddTaskForm staff={staff ?? []} meId={meId} enquiryId={e.id} />
+          {tasks && tasks.length > 0 && (
+            <TaskBoard
+              tasks={tasks.map((t): BoardTask => ({ ...t, trip: null, lead: { name: e.name } }))}
+              names={Object.fromEntries((staff ?? []).map((s) => [s.id, s.name]))}
+              staff={staff ?? []}
+              today={today}
+            />
+          )}
+        </Card>
+      )}
 
       <Card title="Proposals" className="mb-4">
         {!proposals?.length ? (

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { CsvParseError, parseCsv } from "@/lib/csv";
+import { matchesSearch } from "@/lib/lead-search";
 import {
   buildPayload,
   defaultTarget,
@@ -72,6 +73,9 @@ export type ReviewRow = {
 type Toast = { id: number; message: string; tone: "ok" | "warn" | "err" };
 
 // ---------------------------------------------------------------- helpers
+
+/** Cards drawn per column before "Show more": thousands of cards freeze the page. */
+const PER_COL = 50;
 
 const COLUMNS: { status: EnquiryStatus; title: string }[] = [
   { status: "new", title: "NEW" },
@@ -231,6 +235,7 @@ export function LeadsBoard({
   }
 
   const [search, setSearch] = useState("");
+  const [shown, setShown] = useState<Partial<Record<EnquiryStatus, number>>>({});
   const [sourceFilter, setSourceFilter] = useState<"all" | "meta_lead_ads" | "whatsapp" | "referral">("all");
   const [staleOnly, setStaleOnly] = useState(false);
   const [mineOnly, setMineOnly] = useState(false);
@@ -289,16 +294,7 @@ export function LeadsBoard({
       !(["new", "contacted", "quoted"].includes(e.status) && daysBetween(e.updated_at) >= 5)
     )
       return false;
-    if (search) {
-      const q = search.toLowerCase();
-      if (
-        !e.name.toLowerCase().includes(q) &&
-        !(e.destination_interest ?? "").toLowerCase().includes(q) &&
-        !(e.phone ?? "").includes(q)
-      )
-        return false;
-    }
-    return true;
+    return matchesSearch(e, search);
   });
 
   const openItems = items.filter((e) => !["won", "lost"].includes(e.status));
@@ -306,7 +302,7 @@ export function LeadsBoard({
   const dupCount = reviewsByEnquiry.size;
 
   function colSum(status: EnquiryStatus, cards: EnquiryRow[]) {
-    if (status === "lost") return "this quarter";
+    if (status === "lost") return "all time";
     if (status === "won") {
       const now = new Date();
       const sum = cards
@@ -468,7 +464,7 @@ export function LeadsBoard({
               <div className="-mt-1.5 mb-2.5 px-px text-[10.5px] text-tt-ink">
                 {colSum(status, cards)}
               </div>
-              {cards.map((e) => {
+              {cards.slice(0, shown[status] ?? PER_COL).map((e) => {
                 const idle = daysBetween(e.updated_at);
                 const showStale =
                   ["new", "contacted", "quoted"].includes(e.status) && idle >= 5;
@@ -588,6 +584,15 @@ export function LeadsBoard({
                   </div>
                 );
               })}
+              {cards.length > (shown[status] ?? PER_COL) && (
+                <button
+                  type="button"
+                  onClick={() => setShown((m) => ({ ...m, [status]: (m[status] ?? PER_COL) + 200 }))}
+                  className="w-full cursor-pointer rounded-[9px] border border-dashed border-tt-line bg-white/60 py-2 text-tt-sm font-semibold text-tt-muted hover:border-tt-navy hover:text-tt-navy"
+                >
+                  Show more ({cards.length - (shown[status] ?? PER_COL)} left)
+                </button>
+              )}
             </div>
           );
         })}

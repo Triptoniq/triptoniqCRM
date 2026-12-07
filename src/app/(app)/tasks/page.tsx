@@ -18,8 +18,9 @@ const VIEWS = {
 } as const;
 type View = keyof typeof VIEWS;
 
-/** Open pre-trip tasks across live trips (047). Adding, assigning and ticking
- *  here is the same as on the trip page. RLS: admin, ops and sales see all tasks; hr none. */
+/** Open tasks: pre-trip tasks on live trips (047) plus to-dos and lead tasks (065).
+ *  RLS: admins see all; ops and sales every trip task plus the tasks they were
+ *  given or created; hr none. */
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const session = await getSessionProfile();
   const role = session?.profile.role_key;
@@ -35,11 +36,15 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const weekEnd = new Date(Date.parse(today) + 7 * 86_400_000).toISOString().slice(0, 10);
 
   const supabase = await createClient();
+  // trip tasks only on live trips; tasks without a trip (to-dos, lead tasks, 065) always.
+  // ponytail: trip status filtered in JS below, so open tasks of closed trips use up
+  // the 300 limit; move to an RPC/view if that ever bites.
   let q = supabase
     .from("pre_trip_tasks")
-    .select("id, title, due_date, assignee_id, trip_id, trip:trips!inner(name, start_date, status)")
-    .eq("status", "open")
-    .in("trip.status", ["planning", "confirmed"]);
+    .select(
+      "id, title, due_date, assignee_id, trip_id, enquiry_id, trip:trips(name, start_date, status), lead:enquiries(name)",
+    )
+    .eq("status", "open");
   if (view === "mine") q = q.eq("assignee_id", session!.profile.id);
   if (view === "overdue") q = q.lt("due_date", today);
   if (view === "week") q = q.lte("due_date", weekEnd);
@@ -55,19 +60,23 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const names = Object.fromEntries((profiles ?? []).map((p) => [p.id, p.name]));
   // HR can't see tasks, so they can't be given one
   const staff = (profiles ?? []).filter((p) => p.active && p.role_key !== "hr").map((p) => ({ id: p.id, name: p.name }));
-  const tasks = (data ?? []).map((t) => ({
-    ...t,
-    trip: (Array.isArray(t.trip) ? t.trip[0] : t.trip) as { name: string; start_date: string | null } | null,
-  }));
+  const one = <T,>(v: T | T[] | null) => (Array.isArray(v) ? (v[0] ?? null) : v);
+  const tasks = (data ?? [])
+    .map((t) => ({
+      ...t,
+      trip: one(t.trip) as { name: string; start_date: string | null; status: string } | null,
+      lead: one(t.lead) as { name: string } | null,
+    }))
+    .filter((t) => !t.trip_id || ["planning", "confirmed"].includes(t.trip?.status ?? ""));
 
   return (
     <>
       <div className="mb-[18px]">
         <h1 className="text-tt-h1 font-semibold">Tasks</h1>
-        <p className="mt-[2px] text-tt-md text-tt-muted">Open pre-trip tasks on upcoming trips, soonest first.</p>
+        <p className="mt-[2px] text-tt-md text-tt-muted">Your to-dos, lead tasks and pre-trip tasks on upcoming trips, soonest first.</p>
       </div>
 
-      <AddTaskForm trips={trips ?? []} staff={staff} />
+      <AddTaskForm trips={trips ?? []} staff={staff} meId={session!.profile.id} />
 
       <div className="mb-3.5 flex flex-wrap gap-2 text-tt-sm">
         {(Object.keys(VIEWS) as View[]).map((v) => (

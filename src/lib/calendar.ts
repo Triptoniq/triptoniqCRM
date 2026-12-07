@@ -13,7 +13,8 @@ export type CalTrip = {
   status: string;
 };
 
-export type CalTask = { id: string; title: string; due_date: string | null; trip_id: string; trip_name: string };
+/** `on`: the trip or lead name, null for a plain to-do (065); `href`: where the chip links. */
+export type CalTask = { id: string; title: string; due_date: string | null; on: string | null; href: string };
 
 /** Open lead with a next follow-up date (055). */
 export type CalFollowUp = { id: string; name: string; next_follow_up_on: string | null };
@@ -113,8 +114,8 @@ export function calendarItems(
         date: k.due_date,
         time: null,
         kind: "task",
-        label: `${k.title} · ${k.trip_name}`,
-        href: `/trips/${k.trip_id}`,
+        label: k.on ? `${k.title} · ${k.on}` : k.title,
+        href: k.href,
         overdue: !!today && k.due_date < today,
       });
   for (const l of followUps)

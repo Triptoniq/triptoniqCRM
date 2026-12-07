@@ -320,38 +320,45 @@ export async function saveTasks(changes: TaskChange[]): Promise<ActionState> {
     }
   }
   const supabase = await createClient();
-  const trips = new Set<string>();
+  const paths = new Set<string>();
   let failed = false;
   for (const { patch, ids } of groups.values()) {
-    const { data, error } = await supabase.from("pre_trip_tasks").update(patch).in("id", ids).select("trip_id");
+    const { data, error } = await supabase.from("pre_trip_tasks").update(patch).in("id", ids).select("trip_id, enquiry_id");
     if (error || (data ?? []).length !== ids.length) failed = true;
-    for (const r of data ?? []) trips.add(r.trip_id);
+    for (const r of data ?? []) {
+      if (r.trip_id) paths.add(`/trips/${r.trip_id}`);
+      if (r.enquiry_id) paths.add(`/leads/${r.enquiry_id}`);
+    }
   }
-  for (const t of trips) revalidatePath(`/trips/${t}`);
+  for (const p of paths) revalidatePath(p);
   revalidatePath("/tasks");
+  revalidatePath("/calendar");
   return failed ? { error: "Some changes were not saved — refresh and check." } : { ok: true };
 }
 
-/** A one-off task (no template). */
+/** A one-off task (no template): on a trip, on a lead, or neither (a to-do, 065). */
 export async function addTask(_prev: ActionState, f: FormData): Promise<ActionState> {
   const guard = await requireRole([...EDITORS]);
   if (!guard.ok) return { error: guard.error };
-  const tripId = text(f, "trip_id");
+  const tripId = text(f, "trip_id") || null;
+  const enquiryId = text(f, "enquiry_id") || null;
   const title = text(f, "title");
   const due = text(f, "due_date") || null;
   if (!title) return { error: "What needs doing?" };
-  if (!tripId) return { error: "Pick a trip." };
   if (due && !isRealDate(due)) return { error: "Check the due date." };
   const supabase = await createClient();
   const { error } = await supabase.from("pre_trip_tasks").insert({
     trip_id: tripId,
+    enquiry_id: enquiryId,
     title: title.slice(0, 160),
     due_date: due,
     assignee_id: text(f, "assignee_id") || null,
   });
   if (error) return { error: GENERIC_ERROR };
-  revalidatePath(`/trips/${tripId}`);
+  if (tripId) revalidatePath(`/trips/${tripId}`);
+  if (enquiryId) revalidatePath(`/leads/${enquiryId}`);
   revalidatePath("/tasks");
+  revalidatePath("/calendar");
   return { ok: true };
 }
 

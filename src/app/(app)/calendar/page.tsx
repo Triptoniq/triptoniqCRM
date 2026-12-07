@@ -45,7 +45,7 @@ function ItemIcon({ kind }: { kind: CalItem["kind"] }) {
   if (kind === "flight")
     return <AirplaneTilt size={12} aria-label="Flight" className="shrink-0" />;
   if (kind === "task")
-    return <ListChecks size={12} aria-label="Pre-trip task" className="shrink-0" />;
+    return <ListChecks size={12} aria-label="Task" className="shrink-0" />;
   if (kind === "follow_up")
     return <Phone size={12} aria-label="Lead follow-up" className="shrink-0" />;
   if (kind === "payment")
@@ -119,11 +119,11 @@ export default async function CalendarPage({
       .select(FLIGHT_SELECT)
       .gte("depart_date", from)
       .lte("depart_date", to),
+    // trip tasks of live trips + to-dos / lead tasks (065); RLS: sales see trip tasks and their own
     supabase
       .from("pre_trip_tasks")
-      .select("id, title, due_date, trip_id, trip:trips!inner(name, status)")
+      .select("id, title, due_date, trip_id, enquiry_id, trip:trips(name, status), lead:enquiries(name)")
       .eq("status", "open")
-      .in("trip.status", ["planning", "confirmed"])
       .gte("due_date", from)
       .lte("due_date", to),
     // RLS: sales see their own and unassigned leads
@@ -143,13 +143,20 @@ export default async function CalendarPage({
     paymentsDue((owing.data ?? []).map(toDueBooking), today, to),
     from,
     to,
-    (tasks.data ?? []).map((k) => ({
-      id: k.id,
-      title: k.title,
-      due_date: k.due_date,
-      trip_id: k.trip_id,
-      trip_name: (Array.isArray(k.trip) ? k.trip[0] : k.trip)?.name ?? "Trip",
-    })),
+    (tasks.data ?? []).flatMap((k) => {
+      const trip = Array.isArray(k.trip) ? k.trip[0] : k.trip;
+      const lead = Array.isArray(k.lead) ? k.lead[0] : k.lead;
+      if (k.trip_id && !["planning", "confirmed"].includes(trip?.status ?? "")) return [];
+      return [
+        {
+          id: k.id,
+          title: k.title,
+          due_date: k.due_date,
+          on: k.trip_id ? (trip?.name ?? "Trip") : (lead?.name ?? null),
+          href: k.trip_id ? `/trips/${k.trip_id}` : k.enquiry_id ? `/leads/${k.enquiry_id}` : "/tasks?view=mine",
+        },
+      ];
+    }),
     today,
     followUps.data ?? [],
   );
@@ -172,7 +179,7 @@ export default async function CalendarPage({
           <h1 className="text-tt-h1 font-semibold">Calendar</h1>
           <p className="mt-[2px] text-tt-md text-tt-muted">
             {isSales ? "Your flights" : "Flights"}, trip start and end days,
-            payments still owing, pre-trip tasks and lead follow-ups.
+            payments still owing, tasks and lead follow-ups.
           </p>
         </div>
         <div className="flex items-center gap-2">
