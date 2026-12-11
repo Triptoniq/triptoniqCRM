@@ -108,6 +108,24 @@ function formatLakh(n: number) {
 function daysBetween(iso: string) {
   return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
 }
+const OPEN = ["new", "contacted", "quoted"];
+type StatusFilter = "all" | "new" | "inprocess" | "followup" | "won" | "lost" | "stale";
+const STATUS_FILTERS: Record<StatusFilter, { test: (e: EnquiryRow) => boolean }> = {
+  all: { test: () => true },
+  new: { test: (e) => e.status === "new" },
+  inprocess: { test: (e) => e.status === "contacted" || e.status === "quoted" },
+  followup: { test: (e) => OPEN.includes(e.status) && !!e.next_follow_up_on },
+  won: { test: (e) => e.status === "won" },
+  lost: { test: (e) => e.status === "lost" },
+  stale: { test: (e) => OPEN.includes(e.status) && daysBetween(e.updated_at) >= 5 },
+};
+const TILES: [StatusFilter, string][] = [
+  ["new", "Untouched"],
+  ["inprocess", "In process"],
+  ["followup", "Follow-ups"],
+  ["won", "Converted"],
+  ["lost", "Closed"],
+];
 
 // shared input styling (design-system §6.5)
 const inputCls =
@@ -118,9 +136,9 @@ const selectChevron = {
   backgroundPosition: "right 12px center",
 } as const;
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children, className = "mb-3.5" }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className="mb-3.5">
+    <div className={className}>
       <label className="mb-[5px] block text-tt-caption font-semibold tracking-[0.04em] text-tt-muted uppercase">
         {label}
       </label>
@@ -169,9 +187,11 @@ export function LeadsBoard({
 
   const [search, setSearch] = useState("");
   const [shown, setShown] = useState<Partial<Record<EnquiryStatus, number>>>({});
-  const [sourceFilter, setSourceFilter] = useState<"all" | "meta_lead_ads" | "whatsapp" | "referral">("all");
-  const [staleOnly, setStaleOnly] = useState(false);
-  const [mineOnly, setMineOnly] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [staffFilter, setStaffFilter] = useState("all"); // "all" | "unassigned" | profile id
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [followUpOn, setFollowUpOn] = useState("");
+  const [destination, setDestination] = useState("");
 
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
@@ -219,16 +239,22 @@ export function LeadsBoard({
     return map;
   }, [reviews]);
 
-  const filtered = items.filter((e) => {
+  // staff list for the filter: everyone who owns a lead the caller can see, me first
+  const staff = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const e of items) if (e.owner_profile_id && e.owner?.name) m.set(e.owner_profile_id, e.owner.name);
+    return [...m].sort(([a, an], [b, bn]) => (a === meId ? -1 : b === meId ? 1 : an.localeCompare(bn)));
+  }, [items, meId]);
+
+  // every filter except status: the tiles count these, the status filter picks among them
+  const scoped = items.filter((e) => {
     if (sourceFilter !== "all" && e.source !== sourceFilter) return false;
-    if (mineOnly && e.owner_profile_id !== meId) return false;
-    if (
-      staleOnly &&
-      !(["new", "contacted", "quoted"].includes(e.status) && daysBetween(e.updated_at) >= 5)
-    )
-      return false;
+    if (staffFilter === "unassigned" ? e.owner_profile_id : staffFilter !== "all" && e.owner_profile_id !== staffFilter) return false;
+    if (followUpOn && e.next_follow_up_on !== followUpOn) return false;
+    if (destination && !(e.destination_interest ?? "").toLowerCase().includes(destination.toLowerCase())) return false;
     return matchesSearch(e, search);
   });
+  const filtered = scoped.filter((e) => STATUS_FILTERS[statusFilter].test(e));
 
   const openItems = items.filter((e) => !["won", "lost"].includes(e.status));
   const pipeline = openItems.reduce((s, e) => s + (e.budget ?? 0), 0);
@@ -289,13 +315,6 @@ export function LeadsBoard({
     moveCard(id, status);
   }
 
-  const fchip = (on: boolean) =>
-    `cursor-pointer rounded-tt-pill border px-3 py-[5px] font-ui text-tt-sm font-semibold ${
-      on
-        ? "border-tt-navy bg-tt-navy text-white"
-        : "border-tt-line bg-white text-tt-muted hover:border-tt-navy hover:text-tt-navy"
-    }`;
-
   return (
     <>
       {/* page header */}
@@ -322,47 +341,69 @@ export function LeadsBoard({
         </div>
       )}
 
-      {/* toolbar */}
-      <div className="mb-4 flex flex-wrap items-center gap-2.5">
-        <div className="relative w-full sm:w-[260px]">
-          <span className="absolute top-1/2 left-2.5 -translate-y-1/2 text-tt-md text-tt-muted">
-            ⌕
-          </span>
-          <input data-guard-ignore
-            className={`${inputCls} pl-[30px]`}
-            aria-label="Filter leads"
-            placeholder="Filter leads…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <button className={fchip(sourceFilter === "all")} onClick={() => setSourceFilter("all")}>
-            All sources
-          </button>
-          <button className={fchip(sourceFilter === "meta_lead_ads")} onClick={() => setSourceFilter("meta_lead_ads")}>
-            Meta ads
-          </button>
-          <button className={fchip(sourceFilter === "whatsapp")} onClick={() => setSourceFilter("whatsapp")}>
-            WhatsApp
-          </button>
-          <button className={fchip(sourceFilter === "referral")} onClick={() => setSourceFilter("referral")}>
-            Referral
-          </button>
-          <button className={fchip(staleOnly)} onClick={() => setStaleOnly((s) => !s)}>
-            ⚑ Stale
-          </button>
-          <button className={fchip(mineOnly)} onClick={() => setMineOnly((m) => !m)}>
-            Mine only
-          </button>
-        </div>
-        <div className="flex-1" />
-        {canWrite && (
+      {/* stat tiles: click one to filter the board by it */}
+      <div className="mb-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+        {TILES.map(([key, label]) => {
+          const on = statusFilter === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setStatusFilter(on ? "all" : key)}
+              className={`cursor-pointer rounded-[10px] border px-3.5 py-2.5 text-left transition-colors ${
+                on ? "border-tt-navy bg-tt-navy text-white" : "border-tt-line bg-white hover:border-tt-navy"
+              }`}
+            >
+              <div className={`text-tt-caption font-semibold tracking-[0.06em] uppercase ${on ? "text-white/80" : "text-tt-muted"}`}>
+                {label}
+              </div>
+              <div className="mt-0.5 text-[22px] leading-tight font-semibold">
+                {scoped.filter((e) => STATUS_FILTERS[key].test(e)).length}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* filters */}
+      <div className="mb-4 grid grid-cols-2 gap-2.5 rounded-[10px] border border-tt-line bg-white p-3 sm:grid-cols-3 xl:grid-cols-6">
+        <Field label="Status" className="">
+          <select className={inputCls} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} style={selectChevron}>
+            <option value="all">All leads</option>
+            {TILES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            <option value="stale">Stale (5+ days idle)</option>
+          </select>
+        </Field>
+        <Field label="Staff" className="">
+          <select className={inputCls} value={staffFilter} onChange={(e) => setStaffFilter(e.target.value)} style={selectChevron}>
+            <option value="all">All staff</option>
+            <option value="unassigned">Unassigned</option>
+            {staff.map(([id, name]) => <option key={id} value={id}>{id === meId ? `${name} (me)` : name}</option>)}
+          </select>
+        </Field>
+        <Field label="Source" className="">
+          <select className={inputCls} value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} style={selectChevron}>
+            <option value="all">All sources</option>
+            {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </Field>
+        <Field label="Follow-up" className="">
+          <input data-guard-ignore type="date" className={inputCls} value={followUpOn} onChange={(e) => setFollowUpOn(e.target.value)} />
+        </Field>
+        <Field label="Destination" className="">
+          <input data-guard-ignore className={inputCls} placeholder="Search destination…" value={destination} onChange={(e) => setDestination(e.target.value)} />
+        </Field>
+        <Field label="Global search" className="">
+          <input data-guard-ignore className={inputCls} aria-label="Filter leads" placeholder="Customer, phone, or ID…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </Field>
+      </div>
+      {canWrite && (
+        <div className="mb-4 flex justify-end">
           <Button variant="ghost" onClick={() => setImportOpen(true)}>
             ⇪ Import CSV
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       {items.length === 0 && (
         <div className="mb-4 rounded-[10px] border border-[#E5D9AE] bg-tt-gold-soft px-3.5 py-2.5 text-[12.5px] text-[#6B5610]">
