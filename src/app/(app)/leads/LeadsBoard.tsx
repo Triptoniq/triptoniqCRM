@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { CsvParseError, parseCsv } from "@/lib/csv";
@@ -13,7 +13,7 @@ import {
   TARGET_LABELS,
   type MapTarget,
 } from "@/lib/lead-import";
-import { formatPaise } from "../bookings/format";
+import { formatPaise, todayIST } from "../bookings/format";
 import { initials } from "../customers/format";
 import {
   assignEnquiry,
@@ -76,6 +76,15 @@ type Toast = { id: number; message: string; tone: "ok" | "warn" | "err" };
 
 /** Cards drawn per column before "Show more": thousands of cards freeze the page. */
 const PER_COL = 50;
+const VIEW_KEY = "leads-view";
+const readView = () => (localStorage.getItem(VIEW_KEY) === "list" ? "list" : "board") as "board" | "list";
+const subscribeView = (cb: () => void) => {
+  window.addEventListener(VIEW_KEY, cb);
+  return () => window.removeEventListener(VIEW_KEY, cb);
+};
+const TH =
+  "border-b border-tt-line px-2.5 py-2 text-left text-tt-caption font-semibold tracking-[0.04em] whitespace-nowrap text-tt-muted";
+const TD = "border-b border-tt-line-soft p-2.5";
 
 const COLUMNS: { status: EnquiryStatus; title: string }[] = [
   { status: "new", title: "NEW" },
@@ -188,6 +197,14 @@ export function LeadsBoard({
   const [search, setSearch] = useState("");
   const [shown, setShown] = useState<Partial<Record<EnquiryStatus, number>>>({});
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  // board (kanban) or the simplified list; remembered per browser. The server
+  // renders the board; the stored choice applies right after hydration.
+  const view = useSyncExternalStore(subscribeView, readView, () => "board" as const);
+  const [listShown, setListShown] = useState(PER_COL);
+  function toggleView() {
+    localStorage.setItem(VIEW_KEY, view === "board" ? "list" : "board");
+    window.dispatchEvent(new Event(VIEW_KEY));
+  }
   const [staffFilter, setStaffFilter] = useState("all"); // "all" | "unassigned" | profile id
   const [sourceFilter, setSourceFilter] = useState("all");
   const [followUpOn, setFollowUpOn] = useState("");
@@ -327,11 +344,16 @@ export function LeadsBoard({
               ` · ${dupCount} possible duplicate${dupCount === 1 ? "" : "s"} to review`}
           </p>
         </div>
-        {canWrite && (
-          <Button variant="gold" onClick={() => setQuickAddOpen(true)}>
-            + New lead
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={toggleView}>
+            {view === "board" ? "Change UI: list" : "Change UI: board"}
           </Button>
-        )}
+          {canWrite && (
+            <Button variant="gold" onClick={() => setQuickAddOpen(true)}>
+              + New lead
+            </Button>
+          )}
+        </div>
       </div>
 
       {notSeeded && (
@@ -413,9 +435,78 @@ export function LeadsBoard({
         </div>
       )}
 
+      {/* simplified list: one row per lead, newest first */}
+      {view === "list" && (
+        <div className="overflow-x-auto rounded-[10px] border border-tt-line bg-white">
+          <table className="w-full border-collapse text-tt-md">
+            <thead>
+              <tr>
+                {["NAME", "DESTINATION", "CONTACT", "STATUS", "OWNER", "FOLLOW-UP", ""].map((h) => (
+                  <th key={h} className={TH}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 && (
+                <tr><td colSpan={7} className={`${TD} text-center text-tt-muted`}>No leads match these filters.</td></tr>
+              )}
+              {filtered.slice(0, listShown).map((e) => (
+                <tr key={e.id} className={e.status === "lost" ? "opacity-60" : ""}>
+                  <td className={`${TD} font-semibold`}>
+                    <Link href={`/leads/${e.id}`} className="text-tt-ink hover:text-tt-navy hover:underline">{e.name}</Link>
+                    {reviewsByEnquiry.get(e.id) && (
+                      <button onClick={() => setReviewFor(e.id)} title="Possible member match — review" className="ml-1.5 cursor-pointer text-tt-amber">⚠</button>
+                    )}
+                  </td>
+                  <td className={TD}>{e.destination_interest ?? "—"}</td>
+                  <td className={`${TD} whitespace-nowrap`}>{[e.phone, e.email].filter(Boolean).join(" · ") || "—"}</td>
+                  <td className={TD}>
+                    {canWrite ? (
+                      <select data-guard-ignore
+                        aria-label="Status"
+                        value={e.status}
+                        disabled={pending}
+                        onChange={(ev) => {
+                          const next = ev.target.value as EnquiryStatus;
+                          if (next === "lost") setLostPromptFor(e.id);
+                          else moveCard(e.id, next);
+                        }}
+                        className="cursor-pointer rounded-tt-sm border border-tt-line bg-white px-2 py-1 text-tt-sm text-tt-ink focus:border-tt-gold focus:outline-none"
+                      >
+                        {COLUMNS.map((c) => <option key={c.status} value={c.status}>{c.title.split(" ")[0]}</option>)}
+                      </select>
+                    ) : (
+                      COLUMNS.find((c) => c.status === e.status)?.title.split(" ")[0]
+                    )}
+                  </td>
+                  <td className={TD}>{e.owner?.name ?? <span className="text-tt-muted">Unassigned</span>}</td>
+                  <td className={`${TD} whitespace-nowrap`} suppressHydrationWarning>
+                    {e.next_follow_up_on ? (
+                      <span className={e.next_follow_up_on <= todayIST() && OPEN.includes(e.status) ? "font-semibold text-tt-red" : ""}>{e.next_follow_up_on}</span>
+                    ) : "—"}
+                  </td>
+                  <td className={`${TD} text-right whitespace-nowrap`}>
+                    {canWrite && !e.owner_profile_id && OPEN.includes(e.status) && (
+                      <Button size="sm" variant="ghost" disabled={pending} onClick={() => startTransition(async () => handleResult(await assignEnquiry(e.id, meId)))}>
+                        Assign to me
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filtered.length > listShown && (
+            <button type="button" onClick={() => setListShown((n) => n + 200)} className="w-full cursor-pointer py-2 text-tt-sm font-semibold text-tt-muted hover:text-tt-navy">
+              Show more ({filtered.length - listShown} left)
+            </button>
+          )}
+        </div>
+      )}
+
       {/* kanban */}
       {/* phones: one stage per ~screen, swiped sideways; md+: all 5 side by side */}
-      <div className="-mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-5 md:overflow-visible md:px-0 md:pb-0">
+      {view === "board" && <div className="-mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-5 md:overflow-visible md:px-0 md:pb-0">
         {COLUMNS.map(({ status, title }) => {
           const cards = filtered.filter((e) => e.status === status);
           return (
@@ -509,7 +600,7 @@ export function LeadsBoard({
             </div>
           );
         })}
-      </div>
+      </div>}
 
       {quickAddOpen && (
         <QuickAddModal
