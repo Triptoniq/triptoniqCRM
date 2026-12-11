@@ -57,9 +57,9 @@ type Enquiry = {
   owner: { name: string } | null;
 };
 
-function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
+function Facts({ rows, size = "text-tt-md" }: { rows: [string, React.ReactNode][]; size?: string }) {
   return (
-    <dl className="grid grid-cols-[140px_1fr] gap-x-3 gap-y-2 text-tt-md">
+    <dl className={`grid grid-cols-[140px_1fr] gap-x-3 gap-y-2.5 ${size}`}>
       {rows.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-tt-muted">{k}</dt>
@@ -265,11 +265,15 @@ export default async function LeadDetailPage({
         </div>
       </div>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-[1fr_1fr]">
-        <Card title="Details">
-          <Facts rows={left} />
-        </Card>
-        <Card title="Trip">
+      <Card title="Details" className="mb-4">
+        <Facts rows={left} size="text-[15px]" />
+        {/* native disclosure: the trip facts stay hidden until asked for */}
+        <details className="group mt-4">
+          <summary className="inline-block cursor-pointer list-none rounded-tt-sm border border-tt-line bg-white px-4 py-[9px] font-ui text-tt-md font-semibold text-tt-navy hover:brightness-108 [&::-webkit-details-marker]:hidden">
+            <span className="group-open:hidden">More trip details</span>
+            <span className="hidden group-open:inline">Hide trip details</span>
+          </summary>
+          <div className="mt-4 border-t border-tt-line-soft pt-4">
           <Facts rows={right} />
           {meta.length > 0 && (
             <details className="mt-4 border-t border-tt-line-soft pt-3">
@@ -286,8 +290,9 @@ export default async function LeadDetailPage({
               </dl>
             </details>
           )}
-        </Card>
-      </div>
+          </div>
+        </details>
+      </Card>
 
       <Card title="Updates" className="mb-4">
         <LeadUpdates
