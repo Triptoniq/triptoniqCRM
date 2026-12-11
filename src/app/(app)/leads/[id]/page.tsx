@@ -53,6 +53,7 @@ type Enquiry = {
   created_at: string;
   owner_profile_id: string | null;
   next_follow_up_on: string | null;
+  last_update_on: string | null;
   member: { id: string; member_no: string; name: string } | null;
   owner: { name: string } | null;
 };
@@ -87,7 +88,7 @@ export default async function LeadDetailPage({
       supabase
         .from("enquiries")
         .select(
-          "id, enquiry_no, name, phone, email, source, meta, destination_interest, budget, pax, travel_type, status, lost_reason, category, won_at, created_at, owner_profile_id, next_follow_up_on, member:members!enquiries_member_id_fkey(id, member_no, name), owner:profiles!enquiries_owner_profile_id_fkey(name)",
+          "id, enquiry_no, name, phone, email, source, meta, destination_interest, budget, pax, travel_type, status, lost_reason, category, won_at, created_at, owner_profile_id, next_follow_up_on, last_update_on, member:members!enquiries_member_id_fkey(id, member_no, name), owner:profiles!enquiries_owner_profile_id_fkey(name)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -174,6 +175,14 @@ export default async function LeadDetailPage({
     ["Phone", edit("phone", formatPhone(e.phone))],
     ["Destination", edit("destination", e.destination_interest ?? "—")],
     ["Status", <StatusChip key="st" status={ENQUIRY_STATUS_LABEL[e.status]} />],
+    [
+      "Follow-up date",
+      <span key="fu" className={followUpDue ? "font-semibold text-tt-red" : ""}>
+        {e.next_follow_up_on ? formatDate(e.next_follow_up_on) : "—"}
+      </span>,
+    ],
+    ["Last contacted", e.last_update_on ? formatDate(e.last_update_on) : "—"],
+    ["Travel type", edit("travelType", e.travel_type ?? "—", [["FIT", "FIT (individual)"], ["GIT", "GIT (group)"]])],
     ["Category", canEdit ? <LeadCategorySelect key="cat" enquiryId={e.id} value={e.category} /> : e.category ? e.category[0].toUpperCase() + e.category.slice(1) : "—"],
     [
       "Owner",
@@ -199,14 +208,7 @@ export default async function LeadDetailPage({
     ["Within budget", e.meta?.within_budget || "—"],
     ["Travellers", edit("pax", e.pax ?? "—")],
     ["Travelling with", e.meta?.travelling_with || "—"],
-    ["Travel type", edit("travelType", e.travel_type ?? "—", [["FIT", "FIT (individual)"], ["GIT", "GIT (group)"]])],
     ["Email", edit("email", e.email ?? "—")],
-    [
-      "Next follow-up",
-      <span key="fu" className={followUpDue ? "font-semibold text-tt-red" : ""}>
-        {e.next_follow_up_on ? formatDate(e.next_follow_up_on) : "—"}
-      </span>,
-    ],
     [
       "Created",
       new Date(e.created_at).toLocaleString("en-IN", {
