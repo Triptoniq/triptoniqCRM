@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionProfile } from "@/lib/auth";
 import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusChip, type Status } from "@/components/ui/StatusChip";
 import {
   ENQUIRY_STATUS_LABEL,
@@ -81,7 +82,7 @@ export default async function LeadDetailPage({
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
-  const [{ data }, { data: proposals }, { data: bookings }, session, { data: updates }, { data: staff }, { data: tasks }] =
+  const [{ data, error }, { data: proposals }, { data: bookings }, session, { data: updates }, { data: staff }, { data: tasks }] =
     await Promise.all([
       supabase
         .from("enquiries")
@@ -126,6 +127,13 @@ export default async function LeadDetailPage({
         .eq("status", "open")
         .order("due_date", { nullsFirst: false }),
     ]);
+  // a failed query (e.g. a migration not yet applied) must not look like a missing lead
+  if (error)
+    return (
+      <Card>
+        <EmptyState title="Could not load lead">{error.message}</EmptyState>
+      </Card>
+    );
   if (!data) notFound();
   const e = data as unknown as Enquiry;
   const canPropose =
