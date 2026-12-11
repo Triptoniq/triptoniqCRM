@@ -368,21 +368,21 @@ export function LeadsBoard({
       {/* filters */}
       <div className="mb-4 grid grid-cols-2 gap-2.5 rounded-[10px] border border-tt-line bg-white p-3 sm:grid-cols-3 xl:grid-cols-6">
         <Field label="Status" className="">
-          <select className={inputCls} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} style={selectChevron}>
+          <select className={`${inputCls} cursor-pointer appearance-none pr-8`} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)} style={selectChevron}>
             <option value="all">All leads</option>
             {TILES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             <option value="stale">Stale (5+ days idle)</option>
           </select>
         </Field>
         <Field label="Staff" className="">
-          <select className={inputCls} value={staffFilter} onChange={(e) => setStaffFilter(e.target.value)} style={selectChevron}>
+          <select className={`${inputCls} cursor-pointer appearance-none pr-8`} value={staffFilter} onChange={(e) => setStaffFilter(e.target.value)} style={selectChevron}>
             <option value="all">All staff</option>
             <option value="unassigned">Unassigned</option>
             {staff.map(([id, name]) => <option key={id} value={id}>{id === meId ? `${name} (me)` : name}</option>)}
           </select>
         </Field>
         <Field label="Source" className="">
-          <select className={inputCls} value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} style={selectChevron}>
+          <select className={`${inputCls} cursor-pointer appearance-none pr-8`} value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} style={selectChevron}>
             <option value="all">All sources</option>
             {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
