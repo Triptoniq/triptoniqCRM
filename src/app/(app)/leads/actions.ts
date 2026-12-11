@@ -731,3 +731,27 @@ export async function deleteLeadUpdate(id: string): Promise<ActionResult> {
   revalidatePath(`/leads/${data[0]!.enquiry_id}`);
   return { ok: true, message: "Update deleted", tone: "ok" };
 }
+
+// ============================================================
+// Lead category (067): hot / warm / cold, or cleared.
+// ============================================================
+
+export type LeadCategory = "hot" | "warm" | "cold";
+
+export async function setLeadCategory(id: string, category: LeadCategory | ""): Promise<ActionResult> {
+  const guard = await requireRole(["super_admin", "admin", "sales", "ops"]);
+  if (!guard.ok) return guard;
+  if (category && !["hot", "warm", "cold"].includes(category)) return { ok: false, error: GENERIC_ERROR };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("enquiries")
+    .update({ category: category || null })
+    .eq("id", id)
+    .select("id");
+  if (error) return { ok: false, error: friendly(error.message) };
+  if (!data?.length)
+    return { ok: false, error: "You don't own this lead — only the owner or an admin can edit it." };
+  revalidatePath("/leads");
+  revalidatePath(`/leads/${id}`);
+  return { ok: true, message: "Category updated", tone: "ok" };
+}

@@ -21,7 +21,9 @@ import {
   todayIST,
 } from "../../bookings/format";
 import { AssignLead } from "./AssignLead";
-import { EditLeadButton } from "./EditLeadButton";
+import { InlineField } from "./InlineField";
+import { LeadCategorySelect } from "./LeadCategory";
+import type { LeadCategory, LeadDetailsInput } from "../actions";
 import { LeadUpdates, type LeadUpdateRow } from "./LeadUpdates";
 import { AddTaskForm, TaskBoard, type BoardTask } from "../../tasks/TaskBoard";
 
@@ -45,6 +47,7 @@ type Enquiry = {
   travel_type: string | null;
   status: keyof typeof ENQUIRY_STATUS_LABEL;
   lost_reason: string | null;
+  category: LeadCategory | null;
   won_at: string | null;
   created_at: string;
   owner_profile_id: string | null;
@@ -53,9 +56,22 @@ type Enquiry = {
   owner: { name: string } | null;
 };
 
+function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[140px_1fr] gap-x-3 gap-y-2 text-tt-md">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-tt-muted">{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** Lead record: details (editable), a dated log of what the customer said
- *  with follow-ups (055), proposals and bookings. RLS: sales see their own and
- *  unassigned enquiries, and edit their own. */
+ *  with follow-ups (055), proposals and bookings. RLS: sales see every lead
+ *  (066) and edit their own. */
 export default async function LeadDetailPage({
   params,
 }: {
@@ -70,7 +86,7 @@ export default async function LeadDetailPage({
       supabase
         .from("enquiries")
         .select(
-          "id, enquiry_no, name, phone, email, source, meta, destination_interest, budget, pax, travel_type, status, lost_reason, won_at, created_at, owner_profile_id, next_follow_up_on, member:members!enquiries_member_id_fkey(id, member_no, name), owner:profiles!enquiries_owner_profile_id_fkey(name)",
+          "id, enquiry_no, name, phone, email, source, meta, destination_interest, budget, pax, travel_type, status, lost_reason, category, won_at, created_at, owner_profile_id, next_follow_up_on, member:members!enquiries_member_id_fkey(id, member_no, name), owner:profiles!enquiries_owner_profile_id_fkey(name)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -133,15 +149,24 @@ export default async function LeadDetailPage({
     ([k, v]) => v && k !== "within_budget" && k !== "travelling_with",
   );
 
-  const facts: [string, React.ReactNode][] = [
-    ["Phone", formatPhone(e.phone)],
-    ["Email", e.email ?? "—"],
-    ["Destination", e.destination_interest ?? "—"],
-    ["Budget", e.budget != null ? formatPaise(Number(e.budget)) : "—"],
-    ["Within budget", e.meta?.within_budget || "—"],
-    ["Travellers", e.pax ?? "—"],
-    ["Travelling with", e.meta?.travelling_with || "—"],
-    ["Travel type", e.travel_type ?? "—"],
+  const initial: LeadDetailsInput = {
+    name: e.name,
+    phone: e.phone ?? "",
+    email: e.email ?? "",
+    destination: e.destination_interest ?? "",
+    budget: e.budget != null ? String(e.budget) : "",
+    pax: e.pax != null ? String(e.pax) : "",
+    travelType: e.travel_type ?? "",
+  };
+  // editable facts get a ✎ icon for the owner/admins; others read the value
+  const edit = (field: keyof LeadDetailsInput, display: React.ReactNode, options?: [string, string][]) =>
+    canEdit ? <InlineField id={e.id} field={field} initial={initial} display={display} options={options} /> : display;
+
+  const left: [string, React.ReactNode][] = [
+    ["Phone", edit("phone", formatPhone(e.phone))],
+    ["Destination", edit("destination", e.destination_interest ?? "—")],
+    ["Status", <StatusChip key="st" status={ENQUIRY_STATUS_LABEL[e.status]} />],
+    ["Category", canEdit ? <LeadCategorySelect key="cat" enquiryId={e.id} value={e.category} /> : e.category ? e.category[0].toUpperCase() + e.category.slice(1) : "—"],
     [
       "Owner",
       ["super_admin", "admin", "sales", "ops"].includes(role) ? (
@@ -157,6 +182,17 @@ export default async function LeadDetailPage({
         e.owner?.name ?? "Unassigned"
       ),
     ],
+  ];
+  if (e.status === "won") left.push(["Won on", formatDate(e.won_at)]);
+  if (e.status === "lost") left.push(["Lost reason", e.lost_reason ?? "—"]);
+
+  const right: [string, React.ReactNode][] = [
+    ["Budget", edit("budget", e.budget != null ? formatPaise(Number(e.budget)) : "—")],
+    ["Within budget", e.meta?.within_budget || "—"],
+    ["Travellers", edit("pax", e.pax ?? "—")],
+    ["Travelling with", e.meta?.travelling_with || "—"],
+    ["Travel type", edit("travelType", e.travel_type ?? "—", [["FIT", "FIT (individual)"], ["GIT", "GIT (group)"]])],
+    ["Email", edit("email", e.email ?? "—")],
     [
       "Next follow-up",
       <span key="fu" className={followUpDue ? "font-semibold text-tt-red" : ""}>
@@ -188,8 +224,6 @@ export default async function LeadDetailPage({
       ),
     ],
   ];
-  if (e.status === "won") facts.push(["Won on", formatDate(e.won_at)]);
-  if (e.status === "lost") facts.push(["Lost reason", e.lost_reason ?? "—"]);
 
   return (
     <>
@@ -204,7 +238,7 @@ export default async function LeadDetailPage({
       </div>
       <div className="mb-[18px] flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-tt-h1 font-semibold">{e.name}</h1>
+          <h1 className="text-tt-h1 font-semibold">{edit("name", e.name)}</h1>
           <div className="mt-1 flex items-center gap-2 text-tt-sm text-tt-muted">
             <span className="font-mono">{e.enquiry_no}</span>
             <StatusChip status={ENQUIRY_STATUS_LABEL[e.status]} />
@@ -212,20 +246,6 @@ export default async function LeadDetailPage({
           </div>
         </div>
         <div className="flex gap-2">
-          {canEdit && (
-            <EditLeadButton
-              id={e.id}
-              initial={{
-                name: e.name,
-                phone: e.phone ?? "",
-                email: e.email ?? "",
-                destination: e.destination_interest ?? "",
-                budget: e.budget != null ? String(e.budget) : "",
-                pax: e.pax != null ? String(e.pax) : "",
-                travelType: e.travel_type ?? "",
-              }}
-            />
-          )}
           {canPropose && (
             <Link
               href={`/proposals/new?enquiry=${e.id}`}
@@ -239,27 +259,26 @@ export default async function LeadDetailPage({
 
       <div className="mb-4 grid gap-4 lg:grid-cols-[1fr_1fr]">
         <Card title="Details">
-          <dl className="grid grid-cols-[140px_1fr] gap-x-3 gap-y-2 text-tt-md">
-            {facts.map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-tt-muted">{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
+          <Facts rows={left} />
         </Card>
-        {meta.length > 0 && (
-          <Card title="Form answers">
-            <dl className="grid grid-cols-[140px_1fr] gap-x-3 gap-y-2 text-tt-md">
-              {meta.map(([k, v]) => (
-                <div key={k} className="contents">
-                  <dt className="text-tt-muted">{k.replace(/_/g, " ")}</dt>
-                  <dd className="break-words">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </Card>
-        )}
+        <Card title="Trip">
+          <Facts rows={right} />
+          {meta.length > 0 && (
+            <details className="mt-4 border-t border-tt-line-soft pt-3">
+              <summary className="cursor-pointer text-tt-sm font-semibold text-tt-muted hover:text-tt-navy">
+                Form answers ({meta.length})
+              </summary>
+              <dl className="mt-3 grid grid-cols-[140px_1fr] gap-x-3 gap-y-2 text-tt-md">
+                {meta.map(([k, v]) => (
+                  <div key={k} className="contents">
+                    <dt className="text-tt-muted">{k.replace(/_/g, " ")}</dt>
+                    <dd className="break-words">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+        </Card>
       </div>
 
       <Card title="Updates" className="mb-4">
