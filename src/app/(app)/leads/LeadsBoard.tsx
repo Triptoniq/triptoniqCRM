@@ -13,7 +13,7 @@ import {
   TARGET_LABELS,
   type MapTarget,
 } from "@/lib/lead-import";
-import { formatPaise, todayIST } from "../bookings/format";
+import { formatPaise } from "../bookings/format";
 import { initials } from "../customers/format";
 import {
   assignEnquiry,
@@ -108,28 +108,6 @@ function formatLakh(n: number) {
 function daysBetween(iso: string) {
   return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
 }
-function stageAge(iso: string) {
-  const ms = Date.now() - new Date(iso).getTime();
-  const hours = Math.floor(ms / 3600000);
-  if (hours < 1) return "in stage just now";
-  if (hours < 24) return `in stage ${hours} hour${hours === 1 ? "" : "s"}`;
-  const days = Math.floor(hours / 24);
-  return `in stage ${days} day${days === 1 ? "" : "s"}`;
-}
-function shortDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-  });
-}
-function metaTip(meta: Record<string, string>) {
-  const parts: string[] = [];
-  const platform = meta.platform ? `Meta/${meta.platform}` : "Meta";
-  parts.push(platform);
-  if (meta.campaign_name) parts.push(meta.campaign_name);
-  if (meta.ad_name) parts.push(meta.ad_name);
-  return parts.length > 1 ? parts.join(" · ") : null;
-}
 
 // shared input styling (design-system §6.5)
 const inputCls =
@@ -150,50 +128,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     </div>
   );
 }
-
-function TipChip({
-  variant,
-  tip,
-  flip,
-  children,
-}: {
-  variant: "navy" | "green" | "gold" | "slate";
-  tip: string;
-  flip: boolean;
-  children: React.ReactNode;
-}) {
-  const [show, setShow] = useState(false);
-  const bg = {
-    navy: "bg-tt-navy-soft text-tt-navy",
-    green: "bg-tt-green-soft text-tt-green",
-    gold: "bg-tt-gold-soft text-tt-gold-ink",
-    slate: "bg-tt-slate-soft text-tt-slate",
-  }[variant];
-  return (
-    <span
-      role="button"
-      tabIndex={0}
-      data-tip={tip}
-      onClick={(e) => {
-        e.stopPropagation();
-        setShow((s) => !s);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          setShow((s) => !s);
-        }
-      }}
-      onMouseLeave={() => setShow(false)}
-      className={`relative inline-block cursor-help rounded-tt-pill px-[9px] py-[2px] text-tt-xs font-semibold ${bg} after:pointer-events-none after:absolute after:bottom-[calc(100%+6px)] after:z-30 after:w-max after:max-w-[210px] after:rounded-[6px] after:bg-tt-navy after:px-[9px] after:py-[5px] after:text-[10.5px] after:font-medium after:whitespace-normal after:text-white after:opacity-0 after:shadow-tt-pop after:transition-opacity after:content-[attr(data-tip)] hover:after:opacity-100 ${
-        flip ? "after:right-0 after:left-auto" : "after:left-0"
-      } ${show ? "after:opacity-100" : ""}`}
-    >
-      {children}
-    </span>
-  );
-}
-
 
 // ---------------------------------------------------------------- component
 
@@ -223,7 +157,6 @@ export function LeadsBoard({
   /** false for read-only roles (hr) — their writes would 0-row under RLS */
   canWrite: boolean;
 }) {
-  const todayIst = todayIST();
   // `items` is optimistic (drag/status writes roll back on failure), so it
   // must re-sync when the server sends a fresh list. Adjusting state during
   // render is the supported pattern; an effect here cascades a render.
@@ -442,9 +375,8 @@ export function LeadsBoard({
       {/* kanban */}
       {/* phones: one stage per ~screen, swiped sideways; md+: all 5 side by side */}
       <div className="-mx-4 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-5 md:overflow-visible md:px-0 md:pb-0">
-        {COLUMNS.map(({ status, title }, colIdx) => {
+        {COLUMNS.map(({ status, title }) => {
           const cards = filtered.filter((e) => e.status === status);
-          const flip = colIdx >= COLUMNS.length - 2;
           return (
             <div
               key={status}
@@ -465,17 +397,8 @@ export function LeadsBoard({
                 {colSum(status, cards)}
               </div>
               {cards.slice(0, shown[status] ?? PER_COL).map((e) => {
-                const idle = daysBetween(e.updated_at);
-                const showStale =
-                  ["new", "contacted", "quoted"].includes(e.status) && idle >= 5;
                 const enquiryReviews = reviewsByEnquiry.get(e.id);
-                const approx = ["new", "contacted", "lost"].includes(e.status) ? "~" : "";
-                const metaParts = [
-                  [e.destination_interest, e.travel_type].filter(Boolean).join(" "),
-                  e.pax ? `${e.pax} pax` : null,
-                  e.budget ? `${approx}${formatPaise(e.budget)}` : null,
-                ].filter(Boolean);
-                const tip = e.source === "meta_lead_ads" ? metaTip(e.meta ?? {}) : null;
+                const contact = [e.phone, e.email].filter(Boolean).join(" · ");
                 return (
                   <div
                     key={e.id}
@@ -486,25 +409,13 @@ export function LeadsBoard({
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <Link
-                          href={`/leads/${e.id}`}
-                          draggable={false}
-                          className="text-tt-md font-semibold text-tt-ink hover:text-tt-navy hover:underline"
-                        >
-                          {e.name}
-                        </Link>
-                        {/* any source: created in the last 24 h and not worked yet */}
-                        {e.status === "new" && Date.now() - new Date(e.created_at).getTime() < 86400000 && (
-                          <span
-                            title={`Added ${new Date(e.created_at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`}
-                            className="shrink-0 rounded-tt-pill bg-tt-green px-[6px] py-px text-[9px] font-bold uppercase tracking-[0.04em] text-white"
-                            suppressHydrationWarning
-                          >
-                            New
-                          </span>
-                        )}
-                      </span>
+                      <Link
+                        href={`/leads/${e.id}`}
+                        draggable={false}
+                        className="min-w-0 truncate text-tt-md font-semibold text-tt-ink hover:text-tt-navy hover:underline"
+                      >
+                        {e.name}
+                      </Link>
                       {e.owner?.name && (
                         <div
                           title={e.owner.name}
@@ -516,38 +427,12 @@ export function LeadsBoard({
                         </div>
                       )}
                     </div>
-                    {metaParts.length > 0 && (
-                      <div className="mt-[3px] text-tt-sm text-tt-muted">
-                        {metaParts.join(" · ")}
-                      </div>
-                    )}
-                    <div className="mt-[7px] flex flex-wrap items-center gap-[5px]">
-                      {tip ? (
-                        <TipChip variant={SOURCE_VARIANT[e.source] ?? "slate"} tip={tip} flip={flip}>
-                          {SOURCE_LABEL[e.source] ?? e.source}
-                        </TipChip>
-                      ) : (
-                        <StatusChip variant={SOURCE_VARIANT[e.source] ?? "slate"}>
-                          {SOURCE_LABEL[e.source] ?? e.source}
-                        </StatusChip>
-                      )}
+                    <div className="mt-[3px] text-tt-sm text-tt-muted">
+                      {e.destination_interest || "No destination"}
                     </div>
-                    {e.last_update_note && (
-                      <div className="mt-[7px] line-clamp-2 text-tt-sm text-tt-ink" title={e.last_update_note}>
-                        <span className="font-semibold text-tt-muted">{shortDate(e.last_update_on!)}:</span>{" "}
-                        {e.last_update_note}
-                      </div>
-                    )}
-                    {e.next_follow_up_on && (e.status === "new" || e.status === "contacted" || e.status === "quoted") && (
-                      <div
-                        className={`mt-[5px] text-[10.5px] font-semibold ${
-                          e.next_follow_up_on <= todayIst ? "text-tt-red" : "text-tt-muted"
-                        }`}
-                        suppressHydrationWarning
-                      >
-                        ☎ Follow up {e.next_follow_up_on <= todayIst ? "due" : ""} {shortDate(e.next_follow_up_on)}
-                      </div>
-                    )}
+                    <div className="mt-[3px] truncate text-tt-sm text-tt-ink" title={contact}>
+                      {contact || "No contact info"}
+                    </div>
                     {enquiryReviews && (
                       <button
                         onClick={() => setReviewFor(e.id)}
@@ -556,31 +441,18 @@ export function LeadsBoard({
                         ⚠ Possible member match — review
                       </button>
                     )}
-                    {showStale && (
-                      <div className="mt-[5px] text-[10.5px] font-semibold text-tt-red" suppressHydrationWarning>
-                        ⚑ {idle} days idle
-                      </div>
+                    {/* 056: take an unassigned open lead; the page refresh shows the new owner */}
+                    {canWrite && !e.owner_profile_id && e.status !== "won" && e.status !== "lost" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="mt-2 w-full"
+                        disabled={pending}
+                        onClick={() => startTransition(async () => handleResult(await assignEnquiry(e.id, meId)))}
+                      >
+                        Assign to me
+                      </Button>
                     )}
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[10.5px] text-tt-muted" suppressHydrationWarning>
-                        {e.status === "won"
-                          ? `won ${shortDate(e.updated_at)}`
-                          : e.status === "lost"
-                            ? `lost ${shortDate(e.updated_at)}${e.lost_reason ? ` · "${e.lost_reason}"` : ""}`
-                            : stageAge(e.updated_at)}
-                      </span>
-                      {/* 056: take an unassigned open lead; the page refresh shows the new owner */}
-                      {canWrite && !e.owner_profile_id && e.status !== "won" && e.status !== "lost" && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={pending}
-                          onClick={() => startTransition(async () => handleResult(await assignEnquiry(e.id, meId)))}
-                        >
-                          Assign to me
-                        </Button>
-                      )}
-                    </div>
                   </div>
                 );
               })}
