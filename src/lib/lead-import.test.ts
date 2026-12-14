@@ -10,7 +10,7 @@ it('the Phuket & Krabi sheet maps every filled column and keeps the answers', ()
     ['', 'yes', 'just_me', 'evening', 'Praveen', '919871010999', '', 'Delhi', 'CNA', '', '', ''],
   ]
   const mapping = Object.fromEntries(headers.map((h, i) => [h, defaultTarget(h, rows.find((r) => r[i])?.[i] ?? '')]))
-  assert.deepEqual(Object.values(mapping), ['lead_date', 'within_budget', 'travelling_with', 'meta', 'name', 'phone', 'email', 'meta', 'status', 'comment', 'meta', 'skip'])
+  assert.deepEqual(Object.values(mapping), ['lead_date', 'within_budget', 'travelling_with', 'call_slot', 'name', 'phone', 'email', 'meta', 'status', 'comment', 'meta', 'skip'])
 
   const [a, b] = buildPayload(headers, rows, mapping, 'Phuket & Krabi')
   assert.equal(a!.phone, '+919911400009')
@@ -20,7 +20,7 @@ it('the Phuket & Krabi sheet maps every filled column and keeps the answers', ()
   assert.equal(a!.comment, 'Plan dropped')
   assert.deepEqual(a!.meta, {
     lead_date: '10/4/26', within_budget: 'Yes', travelling_with: 'Me and my partner',
-    'when_would_you_like_us_to_call?': 'morning_(10_am_–_1_pm)', city: 'Gurugram', 'fit/git': 'FIT',
+    call_slot: 'morning_(10_am_–_1_pm)', city: 'Gurugram', 'fit/git': 'FIT',
   })
   assert.equal(b!.status, 'contacted')
   assert.equal(b!.comment, null)

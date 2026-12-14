@@ -102,6 +102,7 @@ export type MapTarget =
   | "budget"
   | "within_budget"
   | "travelling_with"
+  | "call_slot"
   | "status"
   | "comment"
   | "lead_date"
@@ -122,6 +123,7 @@ export const TARGET_LABELS: [MapTarget, string][] = [
   ["budget", "Budget"],
   ["within_budget", "Within budget (yes/no)"],
   ["travelling_with", "Travelling with"],
+  ["call_slot", "Call time slot"],
   ["status", "Status (sheet)"],
   ["comment", "Comment → lead update"],
   ["lead_date", "Lead date & time"],
@@ -173,6 +175,7 @@ export function defaultTarget(header: string, sample: string): MapTarget {
   if (h.includes("destination")) return "destination";
   if (/^(next_)?follow[-_ ]?up/.test(h)) return "follow_up";
   if (h.includes("travelling") || h.includes("traveling")) return "travelling_with";
+  if (h.includes("call")) return "call_slot";
   if (h.includes("pax") || h.includes("traveller") || h.includes("traveler"))
     return "pax";
   // "…is this within your budget?" is a yes/no answer, not an amount
@@ -249,6 +252,9 @@ export function buildPayload(
         case "within_budget":
         case "travelling_with":
           p.meta[mapping[h]] = prettyAnswer(v);
+          break;
+        case "call_slot":
+          p.meta.call_slot = v;
           break;
         case "status":
           p.status = sheetStatus(v);

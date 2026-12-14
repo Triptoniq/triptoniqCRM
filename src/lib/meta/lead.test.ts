@@ -102,6 +102,7 @@ describe('mapGraphLead', () => {
         { name: 'number_of_travellers', values: ['3'] },
         { name: 'budget_per_person', values: ['50k-1L'] },
         { name: 'when_do_you_want_to_travel?', values: ['October'] },
+        { name: 'when_would_you_like_us_to_call?', values: ['evening_(5_pm_–_8_pm)'] },
       ],
     })
     assert.equal(m.name, 'Asha Rao')
@@ -115,6 +116,8 @@ describe('mapGraphLead', () => {
     assert.equal(m.meta.campaign_name, 'Bali Oct')
     assert.equal(m.meta.platform, 'ig')
     assert.equal(m.meta.leadgen_source, 'webhook')
+    assert.equal(m.meta.call_slot, 'evening_(5_pm_–_8_pm)')
+    assert.doesNotMatch(m.note!, /call/)
   })
   it('falls back to first + last name and tolerates empty field_data', () => {
     const m = mapGraphLead({

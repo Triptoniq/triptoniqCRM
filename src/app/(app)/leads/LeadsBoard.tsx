@@ -14,7 +14,7 @@ import {
   type MapTarget,
 } from "@/lib/lead-import";
 import { formatPaise, todayIST } from "../bookings/format";
-import { initials } from "../customers/format";
+import { CALL_SLOT_LABEL, initials, type CallSlot } from "../customers/format";
 import {
   assignEnquiry,
   importEnquiries,
@@ -41,6 +41,7 @@ export type EnquiryRow = {
   budget: number | null;
   pax: number | null;
   travel_type: "FIT" | "GIT" | null;
+  call_slot: CallSlot | null;
   status: EnquiryStatus;
   lost_reason: string | null;
   owner_profile_id: string | null;
@@ -441,14 +442,14 @@ export function LeadsBoard({
           <table className="w-full border-collapse text-tt-md">
             <thead>
               <tr>
-                {["NAME", "DESTINATION", "CONTACT", "STATUS", "OWNER", "FOLLOW-UP", ""].map((h) => (
+                {["NAME", "DESTINATION", "CONTACT", "CALL TIME", "STATUS", "OWNER", "FOLLOW-UP", ""].map((h) => (
                   <th key={h} className={TH}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 && (
-                <tr><td colSpan={7} className={`${TD} text-center text-tt-muted`}>No leads match these filters.</td></tr>
+                <tr><td colSpan={8} className={`${TD} text-center text-tt-muted`}>No leads match these filters.</td></tr>
               )}
               {filtered.slice(0, listShown).map((e) => (
                 <tr key={e.id} className={e.status === "lost" ? "opacity-60" : ""}>
@@ -460,6 +461,7 @@ export function LeadsBoard({
                   </td>
                   <td className={TD}>{e.destination_interest ?? "—"}</td>
                   <td className={`${TD} whitespace-nowrap`}>{[e.phone, e.email].filter(Boolean).join(" · ") || "—"}</td>
+                  <td className={`${TD} whitespace-nowrap`}>{e.call_slot ? CALL_SLOT_LABEL[e.call_slot] : "—"}</td>
                   <td className={TD}>
                     {canWrite ? (
                       <select data-guard-ignore
@@ -565,6 +567,9 @@ export function LeadsBoard({
                     <div className="mt-[3px] truncate text-tt-sm text-tt-ink" title={contact}>
                       {contact || "No contact info"}
                     </div>
+                    {e.call_slot && (
+                      <div className="mt-[3px] text-tt-sm font-semibold text-tt-navy">☎ Call {CALL_SLOT_LABEL[e.call_slot]}</div>
+                    )}
                     {enquiryReviews && (
                       <button
                         onClick={() => setReviewFor(e.id)}
@@ -741,6 +746,7 @@ function QuickAddModal({
     budget: "",
     source: "whatsapp",
     note: "",
+    callSlot: "",
   });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -806,6 +812,16 @@ function QuickAddModal({
         <Field label="Source">
           <select className={`${inputCls} cursor-pointer appearance-none pr-8`} style={selectChevron} value={form.source} onChange={set("source")}>
             {SOURCE_OPTIONS.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Call time slot">
+          <select className={`${inputCls} cursor-pointer appearance-none pr-8`} style={selectChevron} value={form.callSlot} onChange={set("callSlot")}>
+            <option value="">Any time</option>
+            {Object.entries(CALL_SLOT_LABEL).map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
               </option>

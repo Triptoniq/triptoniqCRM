@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/api-guard";
 import { matchStaff } from "@/lib/lead-import";
 import { todayIST } from "../bookings/format";
+import { CALL_SLOT_LABEL } from "../customers/format";
 
 // note: "use server" modules may only export async functions — keep local
 const NOT_SEEDED_MESSAGE =
@@ -203,6 +204,7 @@ export type QuickAddInput = {
   budget: string;
   source: string;
   note: string;
+  callSlot?: string;
 };
 
 export async function quickAddEnquiry(
@@ -236,7 +238,8 @@ export async function quickAddEnquiry(
     pax,
     note: input.note.trim().slice(0, LIMITS.note) || null,
     leadgenId: null,
-    meta: {},
+    // the insert trigger (068) copies this into call_slot
+    meta: input.callSlot && input.callSlot in CALL_SLOT_LABEL ? { call_slot: input.callSlot } : {},
     importRowId: null,
   });
 
@@ -543,6 +546,7 @@ export type LeadDetailsInput = {
   budget: string;
   pax: string;
   travelType: string;
+  callSlot: string;
 };
 
 export async function updateLeadDetails(
@@ -572,6 +576,7 @@ export async function updateLeadDetails(
     return { ok: false, error: `Travellers must be between 1 and ${PAX_MAX}.` };
   if (input.travelType && !["FIT", "GIT"].includes(input.travelType))
     return { ok: false, error: GENERIC_ERROR };
+  if (input.callSlot && !(input.callSlot in CALL_SLOT_LABEL)) return { ok: false, error: GENERIC_ERROR };
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -584,6 +589,7 @@ export async function updateLeadDetails(
       budget,
       pax,
       travel_type: input.travelType || null,
+      call_slot: input.callSlot || null,
     })
     .eq("id", id)
     .select("id");

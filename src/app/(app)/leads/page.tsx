@@ -7,7 +7,7 @@ import { LeadsBoard, type EnquiryRow, type ReviewRow } from "./LeadsBoard";
 export const dynamic = "force-dynamic";
 
 const SELECT =
-  "id, enquiry_no, member_id, name, phone, email, source, meta, destination_interest, budget, pax, travel_type, status, lost_reason, owner_profile_id, created_at, updated_at, won_at, last_update_on, last_update_note, next_follow_up_on, owner:profiles!enquiries_owner_profile_id_fkey(name)";
+  "id, enquiry_no, member_id, name, phone, email, source, meta, destination_interest, budget, pax, travel_type, call_slot, status, lost_reason, owner_profile_id, created_at, updated_at, won_at, last_update_on, last_update_note, next_follow_up_on, owner:profiles!enquiries_owner_profile_id_fkey(name)";
 const PAGE = 1000; // Supabase's per-request row cap
 const BOARD_META = ["platform", "campaign_name", "ad_name", "Enquiry No"];
 

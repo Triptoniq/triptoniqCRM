@@ -7,10 +7,12 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusChip, type Status } from "@/components/ui/StatusChip";
 import {
+  CALL_SLOT_LABEL,
   ENQUIRY_STATUS_LABEL,
   formatDate,
   formatPhone,
   SOURCE_CHIP,
+  type CallSlot,
 } from "../../customers/format";
 import { STATUS_LABEL, type ProposalStatus } from "../../proposals/format";
 import {
@@ -46,6 +48,7 @@ type Enquiry = {
   budget: number | null;
   pax: number | null;
   travel_type: string | null;
+  call_slot: CallSlot | null;
   status: keyof typeof ENQUIRY_STATUS_LABEL;
   lost_reason: string | null;
   category: LeadCategory | null;
@@ -88,7 +91,7 @@ export default async function LeadDetailPage({
       supabase
         .from("enquiries")
         .select(
-          "id, enquiry_no, name, phone, email, source, meta, destination_interest, budget, pax, travel_type, status, lost_reason, category, won_at, created_at, owner_profile_id, next_follow_up_on, last_update_on, member:members!enquiries_member_id_fkey(id, member_no, name), owner:profiles!enquiries_owner_profile_id_fkey(name)",
+          "id, enquiry_no, name, phone, email, source, meta, destination_interest, budget, pax, travel_type, call_slot, status, lost_reason, category, won_at, created_at, owner_profile_id, next_follow_up_on, last_update_on, member:members!enquiries_member_id_fkey(id, member_no, name), owner:profiles!enquiries_owner_profile_id_fkey(name)",
         )
         .eq("id", id)
         .maybeSingle(),
@@ -155,7 +158,7 @@ export default async function LeadDetailPage({
   const src = SOURCE_CHIP[e.source] ?? SOURCE_CHIP.other!;
   // within_budget / travelling_with sit in Details, not Form answers
   const meta = Object.entries(e.meta ?? {}).filter(
-    ([k, v]) => v && k !== "within_budget" && k !== "travelling_with",
+    ([k, v]) => v && k !== "within_budget" && k !== "travelling_with" && k !== "call_slot",
   );
 
   const initial: LeadDetailsInput = {
@@ -166,6 +169,7 @@ export default async function LeadDetailPage({
     budget: e.budget != null ? String(e.budget) : "",
     pax: e.pax != null ? String(e.pax) : "",
     travelType: e.travel_type ?? "",
+    callSlot: e.call_slot ?? "",
   };
   // editable facts get a ✎ icon for the owner/admins; others read the value
   const edit = (field: keyof LeadDetailsInput, display: React.ReactNode, options?: [string, string][]) =>
@@ -182,6 +186,7 @@ export default async function LeadDetailPage({
       </span>,
     ],
     ["Last contacted", e.last_update_on ? formatDate(e.last_update_on) : "—"],
+    ["Call time slot", edit("callSlot", e.call_slot ? CALL_SLOT_LABEL[e.call_slot] : "—", Object.entries(CALL_SLOT_LABEL))],
     ["Travel type", edit("travelType", e.travel_type ?? "—", [["FIT", "FIT (individual)"], ["GIT", "GIT (group)"]])],
     ["Category", canEdit ? <LeadCategorySelect key="cat" enquiryId={e.id} value={e.category} /> : e.category ? e.category[0].toUpperCase() + e.category.slice(1) : "—"],
     [

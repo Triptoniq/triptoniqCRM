@@ -131,6 +131,7 @@ export function mapGraphLead(lead: GraphLead): MappedLead {
   let destination: string | null = null;
   let pax: number | null = null;
   let budget: number | null = null;
+  let callSlot: string | null = null;
   const notes: string[] = [];
 
   for (const [key, val] of fields) {
@@ -141,6 +142,8 @@ export function mapGraphLead(lead: GraphLead): MappedLead {
     } else if (/pax|traveller|traveler|people|persons|members|adults/.test(key) && pax === null) {
       pax = parsePax(val);
       if (pax === null) notes.push(`${label}: ${val}`);
+    } else if (key.includes("call") && !callSlot) {
+      callSlot = val; // DB trigger (068) normalizes to morning/afternoon/evening
     } else if (key.includes("budget") && budget === null) {
       budget = parseBudget(val);
       if (budget === null) notes.push(`${label}: ${val}`);
@@ -159,6 +162,7 @@ export function mapGraphLead(lead: GraphLead): MappedLead {
     if (v) meta[k] = v.slice(0, LIMITS.meta);
   }
   if (lead.is_organic) meta.is_organic = "true";
+  if (callSlot) meta.call_slot = callSlot.slice(0, LIMITS.meta);
 
   return {
     name: clip(name, LIMITS.name),

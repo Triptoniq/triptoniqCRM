@@ -79,6 +79,14 @@ export function initials(name: string): string {
     .join("");
 }
 
+/** enquiries.call_slot (068): when the customer asked to be called. */
+export const CALL_SLOT_LABEL = {
+  morning: "Morning (10 am – 1 pm)",
+  afternoon: "Afternoon (1 pm – 5 pm)",
+  evening: "Evening (5 pm – 8 pm)",
+} as const;
+export type CallSlot = keyof typeof CALL_SLOT_LABEL;
+
 /** enquiries.status → chip label (design-system §6.1 vocabulary). */
 export const ENQUIRY_STATUS_LABEL = {
   new: "New",
