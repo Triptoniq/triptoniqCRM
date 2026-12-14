@@ -632,7 +632,7 @@ export function LeadsBoard({
                 if (r.ok) {
                   setImportOpen(false);
                   toast(
-                    `✓ Imported ${r.imported} · ${r.review} to review · ${r.duplicates} skipped (duplicate) · ${r.rejected} errors` +
+                    `✓ Imported ${r.imported} · ${r.review} to review · ${r.duplicates} already in the CRM (answers refreshed) · ${r.rejected} errors` +
                       (r.unsaved ? ` · status/comment not saved on ${r.unsaved}` : ""),
                     r.rejected > 0 || r.unsaved > 0 ? "warn" : "ok",
                   );

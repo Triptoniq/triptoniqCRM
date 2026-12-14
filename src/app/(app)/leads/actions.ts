@@ -432,16 +432,33 @@ export async function importEnquiries(
     if (digits.length === 10) {
       const { data: prior } = await supabase
         .from("enquiries")
-        .select("status, created_at")
-        .like("phone_normalized", `%${digits}`);
+        .select("id, status, created_at, destination_interest, email, meta")
+        .like("phone_normalized", `%${digits}`)
+        .order("created_at", { ascending: false });
       const covered = prior?.some(
         (e) =>
           ["new", "contacted", "quoted"].includes(e.status) ||
           (r.leadAt !== null && Date.parse(e.created_at) >= Date.parse(r.leadAt)),
       );
       if (covered) {
+        // Re-export of a lead we already have: refresh what the customer filled in
+        // (form answers, call slot, email) on the lead for this trip, else the newest.
+        // Stage, owner, updates and follow-ups stay as staff left them.
+        const word = (d: string | null) => (d ?? "").split(/[\s,&/]+/)[0]!.toLowerCase();
+        const target =
+          prior!.find((e) => r.destination && word(e.destination_interest) === word(r.destination)) ?? prior![0]!;
+        const meta = { ...(target.meta as Record<string, string> | null), ...r.meta };
+        const { error } = await supabase
+          .from("enquiries")
+          .update({
+            meta,
+            email: r.email ?? target.email,
+            call_slot: meta.call_slot?.toLowerCase().match(/morning|afternoon|evening/)?.[0] ?? null,
+          })
+          .eq("id", target.id);
+        if (error) unsaved.add(target.id);
         duplicates++;
-        await setRow("duplicate");
+        await setRow("duplicate", null, target.id);
         continue;
       }
     }
