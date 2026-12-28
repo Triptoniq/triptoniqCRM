@@ -240,8 +240,19 @@ export async function setProfileActive(
 ): Promise<ActionResult> {
   const guard = await requireRole(["super_admin", "admin"]);
   if (!guard.ok) return guard;
-  if (!active && id === guard.session.profile.id)
+  const me = guard.session.profile;
+  if (id === me.id)
     return { ok: false, error: "You cannot deactivate yourself." };
+  // Same ladder as delete for admins: an admin never switches another admin
+  // (or the super admin) on or off. The super admin may deactivate anyone.
+  const { data: target } = await createAdminClient()
+    .from("profiles")
+    .select("id, role_key")
+    .eq("id", id)
+    .maybeSingle();
+  if (!target) return { ok: false, error: NO_ROWS_ERROR };
+  if (me.role_key !== "super_admin" && !canDeleteEmployee(me, target))
+    return { ok: false, error: "You don't have permission to do that." };
   if (active) {
     // Never activate a public self-signup nobody invited and whose email
     // was never verified — that's exactly the account 012 locks out.
@@ -432,7 +443,10 @@ export async function issueAccessLink(profileId: string): Promise<AccessLinkResu
     return { ok: false, error: "You don't have permission to do that." };
 
   const { data: u } = await admin.auth.admin.getUserById(target.id);
-  if (!u?.user) return { ok: false, error: NO_ROWS_ERROR };
+  if (!u?.user?.email) return { ok: false, error: NO_ROWS_ERROR };
+  // The login account's email, never profiles.email: the link must go to
+  // whoever can actually sign in, and only the super admin may edit that.
+  const email = u.user.email;
   const kind: "invite" | "recovery" = u.user.email_confirmed_at ? "recovery" : "invite";
   if (kind === "invite" && !u.user.invited_at)
     return {
@@ -442,18 +456,18 @@ export async function issueAccessLink(profileId: string): Promise<AccessLinkResu
 
   const { data, error } = await admin.auth.admin.generateLink({
     type: kind,
-    email: target.email,
+    email,
   });
   if (error || !data?.properties?.hashed_token)
     return { ok: false, error: "Couldn't create the link — try again." };
 
   await audit(me.id, kind === "invite" ? "profile.reinvite" : "profile.recovery_link", target.id, {
-    email: target.email,
+    email,
   });
   return {
     ok: true,
     kind,
-    email: target.email,
+    email,
     name: target.name,
     link: accessLink(await siteUrl(), data.properties.hashed_token, kind),
   };

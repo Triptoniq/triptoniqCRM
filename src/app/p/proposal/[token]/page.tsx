@@ -22,8 +22,6 @@ type PublicItem = {
   position: number;
   description: string;
   quantity: number | null;
-  unit_price: number | null;
-  amount: number | null;
 };
 
 type PublicProposal = {
@@ -31,7 +29,6 @@ type PublicProposal = {
   title: string;
   destination: string | null;
   status: "sent" | "viewed" | "accepted" | "declined" | "expired";
-  pricing_snapshot: unknown;
   per_pax_price: number | null;
   pax: number | null;
   total_price: number | null;

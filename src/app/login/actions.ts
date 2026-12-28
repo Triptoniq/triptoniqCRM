@@ -1,8 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { siteUrl } from "@/lib/site-url";
+import { clientIp, hitRateLimit } from "@/lib/rate-limit";
+
+const TOO_MANY = "Too many attempts — wait a few minutes and try again.";
 
 export type LoginState = { error: string | null };
 
@@ -16,6 +20,14 @@ export async function signIn(
   if (!email || !password) {
     return { error: "Incorrect email or password." };
   }
+
+  // Brute-force guard: per IP (an office NAT shares one) and per account.
+  const ip = clientIp(await headers());
+  const [ipOk, emailOk] = await Promise.all([
+    hitRateLimit(`login-ip:${ip}`, 300, 30),
+    hitRateLimit(`login-email:${email.toLowerCase()}`, 900, 10),
+  ]);
+  if (!ipOk || !emailOk) return { error: TOO_MANY };
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -66,6 +78,14 @@ export async function requestPasswordReset(
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return { sent: false, error: "Enter a valid email address." };
 
+  // Mail-bombing guard: a few per address per hour, a few more per IP.
+  const ip = clientIp(await headers());
+  const [ipOk, emailOk] = await Promise.all([
+    hitRateLimit(`reset-ip:${ip}`, 3600, 10),
+    hitRateLimit(`reset-email:${email}`, 3600, 3),
+  ]);
+  if (!ipOk || !emailOk) return { sent: false, error: TOO_MANY };
+
   const supabase = await createClient();
   // PKCE: the code verifier cookie is set here, so the emailed link must be
   // opened in this same browser. Result is ignored on purpose — the reply is
@@ -84,8 +104,8 @@ export async function setNewPassword(
 ): Promise<SetPasswordState> {
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
-  if (password.length < 8)
-    return { error: "Use at least 8 characters." };
+  if (password.length < 12)
+    return { error: "Use at least 12 characters." };
   if (password !== confirm) return { error: "The two passwords don't match." };
 
   const supabase = await createClient();

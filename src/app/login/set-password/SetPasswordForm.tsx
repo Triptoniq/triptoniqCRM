@@ -29,9 +29,9 @@ export function SetPasswordForm({ name, email }: { name: string; email: string }
             type={show ? "text" : "password"}
             id="password"
             name="password"
-            placeholder="At least 8 characters"
+            placeholder="At least 12 characters"
             autoComplete="new-password"
-            minLength={8}
+            minLength={12}
             autoFocus
           />
         </div>
