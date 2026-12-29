@@ -125,3 +125,54 @@ export async function setNewPassword(
     };
   redirect("/dashboard");
 }
+
+// ============================================================
+// Two-step login (authenticator app) for admins — see src/lib/mfa.ts
+// ============================================================
+
+export type TotpState = { error: string | null };
+
+/** Shared by enrol and verify: one TOTP code against one factor. */
+async function verifyTotp(factorId: string, rawCode: string): Promise<string | null> {
+  const code = rawCode.replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(code)) return "Enter the 6-digit code from your authenticator app.";
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return "Your session has expired — sign in again.";
+
+  // Codes are only 6 digits: 10 tries per user per 5 minutes.
+  if (!(await hitRateLimit(`mfa:${user.id}`, 300, 10))) return TOO_MANY;
+
+  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
+  if (error) return "That code didn't work — check the time on your phone and try again.";
+  return null;
+}
+
+/** /login/enroll: confirm the freshly scanned factor. */
+export async function confirmEnroll(
+  _prev: TotpState,
+  formData: FormData,
+): Promise<TotpState> {
+  const factorId = String(formData.get("factorId") ?? "");
+  if (!factorId) return { error: "Reload the page and scan the code again." };
+  const error = await verifyTotp(factorId, String(formData.get("code") ?? ""));
+  if (error) return { error };
+  redirect("/dashboard");
+}
+
+/** /login/verify: second step of every admin sign-in. */
+export async function verifyCode(
+  _prev: TotpState,
+  formData: FormData,
+): Promise<TotpState> {
+  const supabase = await createClient();
+  const { data: factors } = await supabase.auth.mfa.listFactors();
+  const factorId = factors?.totp[0]?.id;
+  if (!factorId) redirect("/login/enroll");
+  const error = await verifyTotp(factorId, String(formData.get("code") ?? ""));
+  if (error) return { error };
+  redirect("/dashboard");
+}
